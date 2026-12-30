@@ -47,6 +47,8 @@ test('Snake Water Gun: S, W and G keys, Forget me, and the mode switch by arrow 
   await page.goto('./?play=swg');
   await page.getByRole('button', { name: 'First to 3' }).click();
   await playToEnd(page, page, { use: 'keyboard', pick: (i) => ({ key: 'swg'[i % 3] }) });
+  await page.getByText('More', { exact: true }).click();
+  await expect(page.locator('.more-menu')).toContainText('stays in this browser');
   await page.getByRole('button', { name: 'Forget me' }).click();
   await expect(page.locator('.status')).toHaveText(/forgot everything/);
   expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('hand-games:readers')).length)).toBe(0);
@@ -72,12 +74,12 @@ test('the computer remembers you on this device, per game', async ({ page }) => 
 test('the computer seals before your move is taken: no tap counts before its seal', async ({ page }) => {
   await page.goto('./?play=sps');
   await page.getByRole('button', { name: 'First to 3' }).click();
-  // the envelope shows a code once sealed; the buttons are enabled only then
-  await expect(page.locator('.env-code')).toHaveText(/^[0-9a-f]{8}$/);
+  // the envelope says "Sealed" once sealed; the buttons are enabled only then (its code: Check the seals)
+  await expect(page.locator('.envelope.is-sealed')).toHaveText('Sealed');
   await expect(page.locator('.pad-btn').first()).toBeEnabled();
-  const code = await page.locator('.env-code').textContent();
   await page.keyboard.press('2');
-  await expect(page.locator('.envelope.is-open .env-code')).toHaveText(code);
+  await expect(page.locator('.envelope.is-open')).toHaveText('Opened');
+  await expect(page.locator('.env-code')).toHaveCount(0);
 });
 
 test('after the toss: who won and who bats, for about 2 seconds, before the first ball', async ({ page }) => {

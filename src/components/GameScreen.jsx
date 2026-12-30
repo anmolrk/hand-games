@@ -263,7 +263,7 @@ export default function GameScreen({ game, onBack }) {
             )}
             {stage === 'round' && round && (
               <div className="arena-top">
-                <Envelope hash={round.sealHash} open={round.phase === 'result' && !!reveal} label={reveal ? cat.label(reveal.comp) : ''} />
+                <Envelope hash={round.sealHash} open={round.phase === 'result' && !!reveal} />
                 {!camShown && countEl}
               </div>
             )}
@@ -340,9 +340,14 @@ export default function GameScreen({ game, onBack }) {
           <Expected game={game} reveal={reveal} reads={view.reads} />
           <div className="tools">
             <SignGuide game={game} />
-            <button type="button" className="btn btn--sm btn--ghost" onClick={actions.forget}><Icon name="reset" />Forget me</button>
+            <details className="more">
+              <summary aria-label="More"><Icon name="more" /><span>More</span></summary>
+              <div className="more-menu">
+                <p className="tools-note">What the computer learns about how you play stays in this browser, separately for each game. Forget me removes it.</p>
+                <button type="button" className="btn btn--sm btn--line" onClick={actions.forget}><Icon name="reset" />Forget me</button>
+              </div>
+            </details>
           </div>
-          <p className="tools-note">What the computer learns about how you play stays in this browser, separately for each game. Forget me removes it.</p>
         </div>
       </div>
     </section>

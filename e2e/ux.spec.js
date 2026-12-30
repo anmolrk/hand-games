@@ -596,3 +596,27 @@ test('part 7: a read sign shows big for 0.7 s with "Not my sign", the envelope s
   await expect(page.locator('.pad-invite')).toHaveCount(0); // a good reading: no more invite
   errors.check();
 });
+
+test('part 8: less to read: one line for what it expected, "Show me why" for the rest; Sealed and Opened; Forget me under More', async ({ page }) => {
+  await fakeDevices(page);
+  await page.goto('./?play=sps');
+  await page.getByRole('button', { name: /^First to 5/ }).click();
+  for (let i = 0; i < 3; i++) {
+    if ((await turn(page)) === 'over') break;
+    await expect(page.locator('.envelope')).toHaveText('Sealed');
+    await page.keyboard.press(String((i % 3) + 1));
+    await expect(page.locator('.envelope')).toHaveText('Opened');
+    await page.locator('.pad-btn.is-picked').waitFor({ state: 'detached' });
+  }
+  await expect(page.locator('.expected-line')).toHaveText(/^(I expected \w+\. You played \w+\.( You surprised me\.)?|No favourite yet\. You played \w+\.)$/);
+  await expect(page.locator('.bars')).toBeHidden();
+  await expect(page.locator('.meter')).toBeHidden();
+  await page.getByText('Show me why').click();
+  await expect(page.locator('.bars')).toBeVisible();
+  await expect(page.locator('.meter')).toBeVisible();
+  await expect(page.locator('.env-code')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Forget me' })).toBeHidden();
+  await page.getByText('More', { exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Forget me' })).toBeVisible();
+  await expect(page.locator('.more-menu')).toContainText('stays in this browser');
+});
