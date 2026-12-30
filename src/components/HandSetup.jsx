@@ -1,7 +1,7 @@
 // The setup's look, over the camera picture: the hand to show as an outline, a tick when seen, Skip.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createSetup, markSetupDone, setupDone, TICK_MS } from '../input/setup.js';
-import { useLooks } from '../input/useCamera.js';
+import { TIPS, useLooks } from '../input/useCamera.js';
 import Hand, { FIST, OPEN } from './Hand.jsx';
 import Icon from './Icon.jsx';
 
@@ -29,7 +29,7 @@ export function useHandSetup(cam, wanted) {
   return { active, done, step, ticked, skip: finish, text: active ? TEXT[step] : '' };
 }
 
-export default function HandSetup({ setup }) {
+export default function HandSetup({ setup, tip = null }) {
   if (!setup.active) return null;
   const { step, ticked } = setup;
   return (
@@ -38,7 +38,7 @@ export default function HandSetup({ setup }) {
         <Hand shape={step === 'open' ? OPEN : FIST} who="you" className="hand--outline" />
         {ticked && <span className="setup-tick"><Icon name="check" /></span>}
       </div>
-      <p className="setup-text" role="status">{ticked ? (ticked === 'open' ? 'Good.' : 'Ready!') : TEXT[step]}</p>
+      <p className="setup-text" role="status">{ticked ? (ticked === 'open' ? 'Good.' : 'Ready!') : tip ? TIPS[tip] : TEXT[step]}</p>
       <ol className="setup-steps" aria-label="Steps">
         <li className={step === 'fist' || ticked ? 'is-done' : ''}>Open hand</li>
         <li className={ticked === 'fist' ? 'is-done' : ''}>Fist</li>

@@ -753,3 +753,69 @@ test('part 3: on a phone, starting the camera before the toss brings the scene (
   await expect.poll(() => page.evaluate(() => { const r = document.querySelector('.arena').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })).toBe(true);
   await ctx.close();
 });
+
+test('fix: during the setup only one message shows (no "Hold your hand up" over it); in the dark, "It is quite dark" takes its place', async ({ page }) => {
+  await fakeDevices(page);
+  await openCricket(page);
+  await mode(page, 'Show');
+  await page.getByRole('button', { name: 'Play with my hand' }).click();
+  await expect(page.locator('.setup-text')).toHaveText('Show me an open hand.');
+  await page.waitForTimeout(2500); // long enough for the no-hand hint
+  await expect(page.locator('.cam-tip')).toHaveCount(0);
+  await expect(page.locator('.setup-text')).toHaveText('Show me an open hand.');
+  await page.evaluate(() => { window.__camColor = '#090909'; });
+  await expect(page.locator('.setup-text')).toHaveText(/It is quite dark/, { timeout: 5000 });
+  await expect(page.locator('.cam-tip')).toHaveCount(0);
+});
+
+test('fix: "It is quite dark" only while no hand is found or the reading is not sure', async ({ page }) => {
+  await fakeDevices(page, { dark: true });
+  await openCricket(page);
+  await mode(page, 'Show');
+  await startCam(page);
+  await expect(page.locator('.cam-tip')).toHaveText(/It is quite dark/, { timeout: 5000 }); // no hand
+  await showSign(page, 3); // read well, still dark
+  await expect(page.locator('.cam-read')).toContainText('3');
+  await expect(page.locator('.cam-tip')).toHaveCount(0);
+  await page.waitForTimeout(2500);
+  await expect(page.locator('.cam-tip')).toHaveCount(0);
+  await setHands(page); // the hand goes: the hint comes back
+  await expect(page.locator('.cam-tip')).toHaveText(/It is quite dark/, { timeout: 5000 });
+});
+
+test('fix: the result line stays until the next "Show!" (camera), and until the next result (tap)', async ({ page }) => {
+  await fakeDevices(page);
+  await openCricket(page);
+  await mode(page, 'Show');
+  await startCam(page);
+  await page.waitForTimeout(600);
+  await page.keyboard.press('1');
+  await page.locator('.count.is-show').waitFor({ timeout: 10000 });
+  await showSign(page, 7);
+  await expect(page.locator('.status')).toHaveText(/You showed 7/, { timeout: 10000 });
+  await setHands(page);
+  if ((await turn(page)) !== 'ball') return;
+  // a ball: its result line, every 50 ms until the next "Show!"
+  await page.locator('.count.is-show').waitFor({ timeout: 10000 });
+  await showSign(page, 3);
+  await expect(page.locator('.status')).toHaveText(/^You 3, computer \d+\./, { timeout: 10000 });
+  await setHands(page);
+  const lines = await page.evaluate(() => new Promise((done) => {
+    const seen = [];
+    const t = setInterval(() => {
+      const line = document.querySelector('.status').textContent;
+      if (document.querySelector('.count.is-show') || /now\.$/.test(line) || seen.length > 200) { clearInterval(t); done(seen); return; }
+      seen.push(line);
+    }, 50);
+  }));
+  expect(lines.length).toBeGreaterThan(20); // more than a second
+  for (const l of lines) expect(l).toMatch(/^You 3, computer \d+\.|innings|target/);
+  // tap: the ball's result stays while the next ball waits
+  await mode(page, 'Tap');
+  await turn(page);
+  await page.keyboard.press('2');
+  await expect(page.locator('.status')).toHaveText(/You 2, computer \d+\./);
+  await turn(page);
+  await page.waitForTimeout(1500);
+  await expect(page.locator('.status')).toHaveText(/You 2, computer \d+\./);
+});

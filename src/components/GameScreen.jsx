@@ -253,6 +253,11 @@ export default function GameScreen({ game, onBack }) {
   const closeKeys = useCallback(() => setKeysOpen(false), []);
   const stay = useCallback(() => setLeaving(false), []);
   const revealKey = reveal ? { ...reveal, key: view.seals.length } : null;
+  // one hint at a time, only when it helps: "It is quite dark" only while the hand is not found or the
+  // reading is not sure; during the setup its own line is the one message (dark takes its place)
+  const readWell = !!seen && seen.label !== '?' && seen.sure >= 0.7;
+  const tip = cam.tip === 'dark' && readWell ? null : cam.tip;
+  const setupTip = cam.tip === 'dark' && !readWell ? 'dark' : null;
   const camShown = mode === 'show' && cam.allowed && cam.status !== 'denied' && cam.status !== 'failed' && cam.status !== 'lost';
   const prompt = mode === 'show' && !camShown ? 'cam' : mode === 'say' && !voice.ready ? 'voice' : null;
   const slim = (mode === 'show' && camShown) || (mode === 'say' && voice.ready);
@@ -327,8 +332,8 @@ export default function GameScreen({ game, onBack }) {
             {/* the camera takes the place of your drawn hand; the count is over it */}
             {camShown && (
               <div className="arena-cam">
-                <CameraWindow cam={cam} label={setup.active || up ? null : seen?.label} sure={seen?.sure} reading={reading} onOff={camOff}>
-                  <HandSetup setup={setup} />
+                <CameraWindow cam={cam} label={setup.active || up ? null : seen?.label} sure={seen?.sure} reading={reading} onOff={camOff} tip={setup.active ? null : tip}>
+                  <HandSetup setup={setup} tip={setup.active ? setupTip : null} />
                   {confirm === null && countEl}
                   {up && <span className="cam-you" aria-hidden="true">You <strong>{cat.label(revealKey.you)}</strong></span>}
                   {confirm !== null && (

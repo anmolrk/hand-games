@@ -192,7 +192,7 @@ export function useMatch(game, { mode, inputReady = true, waitText = '' }) {
     if (!info) return;
     const situation = situationOf(game, rules, info);
     const opponent = computerOpponent({ game, getBrain: () => brain.current });
-    set({ stage: 'round', round: { index: info.round, kind: info.kind, phase: 'ready', sealHash: null, countdown: null, reading: false, ask: null }, message: '' });
+    set({ stage: 'round', round: { index: info.round, kind: info.kind, phase: 'ready', sealHash: null, countdown: null, reading: false, ask: null } }); // the last result's line stays until the next "show"
 
     let out;
     let source = 'tap';
@@ -212,7 +212,7 @@ export function useMatch(game, { mode, inputReady = true, waitText = '' }) {
             gate.current.offer(q, 'tap');
           } else queued.current = null;
           if (!gate.current.open) { /* already taken */ } else if (modeRef.current !== 'tap') countdown(my);
-          else set({ message: info.kind === 'toss' ? 'Pick a number for the toss.' : '' });
+          else if (info.kind === 'toss') set({ message: 'Pick a number for the toss.' }); // else the last result stays
           const r = await waiting;
           trace('move', info.round);
           source = r.source;

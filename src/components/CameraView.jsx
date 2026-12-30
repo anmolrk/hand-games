@@ -20,7 +20,7 @@ export function CameraPrompt({ onAllow, status }) {
 
 const LOADING = { loading: 'Loading the hand model', starting: 'Starting the camera…', warming: 'Getting ready…' };
 
-export function CameraWindow({ cam, label, sure, reading, onOff, children }) {
+export function CameraWindow({ cam, label, sure, reading, onOff, children, tip = cam.tip }) {
   const busy = LOADING[cam.status];
   return (
     <div className={`cam-window ${reading ? 'is-reading' : ''}`}>
@@ -34,7 +34,7 @@ export function CameraWindow({ cam, label, sure, reading, onOff, children }) {
         </div>
       )}
       {children}
-      {cam.status === 'on' && cam.tip && <p className="cam-tip" role="status">{TIPS[cam.tip]}</p>}
+      {cam.status === 'on' && tip && <p className="cam-tip" role="status">{TIPS[tip]}</p>}
       <button type="button" className="cam-off" onClick={onOff} aria-label="Camera off" title="Camera off"><Icon name="cross" /></button>
     </div>
   );
