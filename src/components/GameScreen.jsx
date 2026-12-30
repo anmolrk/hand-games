@@ -268,8 +268,9 @@ export default function GameScreen({ game, onBack }) {
   // buttons are on one screen
   const top = useRef(null);
   const matchStart = stage === 'round' && view.seals.length === 0;
-  useEffect(() => {
-    if (!matchStart || window.innerWidth > 900) return undefined;
+  // the same when the camera starts: its picture (and the setup) is up in the scene
+  const toGame = useCallback(() => {
+    if (window.innerWidth > 900) return undefined;
     const go = (behavior) => {
       if (!top.current) return;
       const y = top.current.getBoundingClientRect().top + window.scrollY - 4;
@@ -279,7 +280,9 @@ export default function GameScreen({ game, onBack }) {
     const f = requestAnimationFrame(() => go(reduced ? 'auto' : 'smooth'));
     const t = setTimeout(() => { if (top.current && top.current.getBoundingClientRect().top < -8) go('auto'); }, 700);
     return () => { cancelAnimationFrame(f); clearTimeout(t); };
-  }, [matchStart, reduced]);
+  }, [reduced]);
+  useEffect(() => (matchStart ? toGame() : undefined), [matchStart, toGame]);
+  useEffect(() => (camShown ? toGame() : undefined), [camShown, toGame]);
 
   return (
     <section className={`game game--${game} ${slim ? 'is-slim' : ''}`} aria-labelledby="game-title" ref={top} onPointerDown={onTapSkip}>
@@ -338,7 +341,8 @@ export default function GameScreen({ game, onBack }) {
               </div>
             )}
           </div>
-          <p className={`status ${view.message ? '' : 'is-empty'}`} role="status" aria-live="polite">{view.message}</p>
+          {/* every state is also said here; at the end the result's heading shows it, so only screen readers get this line */}
+          <p className={`status ${view.message ? '' : 'is-empty'} ${stage === 'over' ? 'sr-only' : ''}`} role="status" aria-live="polite">{view.message}</p>
         </div>
 
         <div className="side-col">

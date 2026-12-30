@@ -27,6 +27,11 @@ export default function HowItWorks({ embed }) {
             Several looks in a row decide together, so one bad look doesn't start the count again. A move counts
             when they are at least 70% sure of it. If they aren't, the game asks again instead of guessing.
           </p>
+          <p>
+            What it read shows big for a moment, with &quot;Not my sign&quot;, before it counts; the computer&apos;s
+            envelope stays closed until then. In a dark room the picture is made smaller and brighter before the
+            model reads it.
+          </p>
         </article>
         <article className="card how-card">
           <h3>The computer reads you</h3>
@@ -45,7 +50,7 @@ export default function HowItWorks({ embed }) {
           <h3>The sealed move</h3>
           <p>
             Before your move can arrive, the computer picks its own and seals it: it shows you the SHA-256 code of
-            its move together with a long random text. On "show" it opens the envelope. After the match, your browser
+            its move together with a long random text (the code is listed in &quot;Check the seals&quot;). On &quot;show&quot; it opens the envelope. After the match, your browser
             makes every code again from the move and the text. If they match, the move was not changed after yours.
           </p>
           <p>The random text matters: without it, anyone could try the three signs and find the one that fits the code.</p>

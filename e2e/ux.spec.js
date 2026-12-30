@@ -741,3 +741,15 @@ test('part 9: the camera permission taken away mid-match: pause, and the score s
   await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Play by tap' })).toBeVisible();
 });
+
+test('part 3: on a phone, starting the camera before the toss brings the scene (and the setup) into view', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true, reducedMotion: 'reduce' });
+  const page = await ctx.newPage();
+  await fakeDevices(page);
+  await openCricket(page);
+  await mode(page, 'Show');
+  await page.getByRole('button', { name: 'Play with my hand' }).click();
+  await page.locator('.setup').waitFor();
+  await expect.poll(() => page.evaluate(() => { const r = document.querySelector('.arena').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })).toBe(true);
+  await ctx.close();
+});

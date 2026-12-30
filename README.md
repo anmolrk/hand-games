@@ -9,12 +9,17 @@ Live: https://hand-games.anmolraj.workers.dev
 ## What it does
 
 - **Three games.** Hand Cricket (toss, bat or bowl, one wicket each, a chase), Snake Water Gun and Stone Paper Scissors (first to 3, 5 or 10).
-- **Show, Say or Tap.** Tap is the default. Show turns on the camera only after a tap on "Play with my hand", and the hand model runs on your device. Say turns on the microphone only after a tap on "Play with my voice", in English or Hindi. The page always shows what it saw or heard, and asks again instead of guessing.
+- **Show, Say or Tap.** Tap is the default; the last way of playing is remembered on the device. Show turns on the camera only after a tap on "Play with my hand", and the hand model runs on your device. Say turns on the microphone only after a tap on "Play with my voice", in English or Hindi. The page always shows what it saw or heard, and asks again instead of guessing.
+- **Hands free.** With the camera, the picture takes the place of your drawn hand in the scene, and the count is over it. A short setup once per visit ("Show me an open hand", "Now a fist", or Skip). The choices have signs too: 1 finger odd, 2 even; then 1 bat, 2 bowl; first to 3, 5 or 10 shown the cricket way; thumbs up for the next match. By voice: odd, even, bat, bowl, play again, first to three/five/ten, also in Hindi (visham, sam, batting, bowling, phir se, dobara).
+- **Wrong readings.** A sign the camera read shows big for 0.7 s, "You: 7" with "Not my sign" (or Backspace), before it counts; the computer's envelope is still closed. After two wrong or unsure readings in a row, the buttons are offered.
+- **Nothing breaks.** A hidden tab, a locked phone, a camera pulled out or its permission taken away, a microphone error: the match pauses, says what happened, and offers Continue and Play by tap. The score stays.
 - **A computer that reads you.** Eight small readers guess your next move. "What I expected" shows the forecast after each round, a meter shows how often it guessed right compared with pure luck, and "What I noticed" lists habits it found, backed by real counts.
 - **Sealed moves.** The computer's move is sealed with SHA-256 before yours can arrive. "Check the seals" makes every code again after the match.
 - **Memory on this device only.** What it learned is kept in localStorage, separately for each game. "Forget me" removes it.
 - **Sounds** made with Web Audio, with a mute button that is remembered.
-- Works from 360px wide, with touch, keyboard (1 to 9 and 0 for ten; S W G; 1 2 3) and screen readers. With reduced motion turned on, nothing moves, and animations stop while the tab is hidden.
+- Works from 360px wide (on a phone, the score in one line, the scene and the buttons fit one screen during a match), with touch, keyboard and screen readers. With reduced motion turned on, nothing moves, and animations stop while the tab is hidden.
+- **Keys.** 1 to 9 and 0 for ten (the number pad too); S W G; 1 2 3. 1, 2 and 3 on the first screen choose the game. Enter is the main button, Esc goes back (it asks first in a match), Backspace is "Not my sign", M sound, C camera, V voice, T tap, ? the list. A number pressed while a result shows skips it and counts for the next ball, after that ball's seal.
+- **Rhythm.** The toss and the first two balls count "3, 2, 1, show", then a two-beat "ready, show". A result stays about 1.1 s, an out or the end of an innings longer; any key or tap skips it.
 
 ### The cricket signs
 
@@ -68,7 +73,9 @@ https://hand-games.anmolraj.workers.dev/#theme=dark&bg=ocean&embed=1
 
 The last 8 looks vote together: their chances are averaged, and a move counts when at least 5 of them saw a hand and the average is 70% or more. One bad look doesn't start the count again. A fist (10, or stone) needs 9 looks with a hand held still, because a resting hand is often a fist. When an open hand leaves the thumb in doubt between 4 and 5, the game asks you to spread or fold it.
 
-**The voice.** The Web Speech API listens once per round ([src/input/listen.js](src/input/listen.js)), on the device when the browser offers that. [src/input/speech.js](src/input/speech.js) knows the numbers and signs in English and Hindi, with the usual mishearings ("for" for four, "to" for two, "saanp" and "sanp"). Two different moves, or none, ask again.
+**Starting the camera.** No count starts before the camera, the model and its first look (the slowest) are ready. A reading gives up only after 4 seconds and at least 20 looks, both counted from the first real look, so a slow laptop loses no time. In a dark room ([src/input/lowLight.js](src/input/lowLight.js)) the picture is made smaller, which averages the grain away, and brightened by adding it to itself, before the model reads it. One hint at a time, only when it helps: dark for 2 seconds, a hand too small (wrist to middle knuckle under 12% of the picture's height), or no hand.
+
+**The voice.** The microphone is asked for once, after the tap, so its question comes before any count. The Web Speech API listens once per round ([src/input/listen.js](src/input/listen.js)), on the device when the browser offers that. [src/input/speech.js](src/input/speech.js) knows the numbers and signs in English and Hindi, with the usual mishearings ("for" for four, "to" for two, "saanp" and "sanp"). Two different moves, or none, ask again.
 
 **The rules.** Pure functions in [src/rules/](src/rules/). In cricket the target is the first score plus 1. The chaser wins as soon as it reaches the target, and being out exactly one run short is a tie.
 
@@ -114,6 +121,7 @@ Cricket, one open innings, average runs:
 
 - `npm test`: rules, records, seals, readers and the strategy, the round machine, the hand model and its vote on a simulated hand with noise, speech parsing, and the move gate.
 - `npm run test:e2e`: full matches by mouse and by keyboard, memory and "Forget me", that the seal comes before your move, themes and embed, 360px, that the camera stays off until the tap, and the page inside an iframe with the portfolio Lab's sandbox. Fails on any console error.
+- [e2e/ux.spec.js](e2e/ux.spec.js) runs on a test build (`npm run build:e2e`, `vite build --mode e2e`) with a fake camera (a painted canvas, bright or dark) and simulated hand points instead of the hand model, and a fake speech recognition: the first count, the give-up rule, the dark picture, the hints, the setup, the hands-free choices, the keys, the rhythm, "Not my sign", pauses, and that a match fits a phone at 390x664 and 360x640. These prove the game's flow, not that real hands are read: that needs a real camera (the hand test, `?debug` on the dev server). The test hooks are only in the test build.
 
 Real hands are tested through the files in test/fixtures/hands/ (from the hand test). Three rules the simulated hands check are not kept by the model yet and run as `todo` tests: a straight thumb close to the index finger, a half-bent thumb, and a half-bent finger should all be "not sure". Real speech is not tested automatically.
 

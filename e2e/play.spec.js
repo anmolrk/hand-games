@@ -11,7 +11,7 @@ test('Hand Cricket with the mouse: toss, both innings, a result, and every seal 
   await page.getByRole('button', { name: /^Odd/ }).click();
   await playToEnd(page, page, { use: 'mouse', pick: (i) => ({ label: NUMS[(i * 7) % 10] }) });
   await expect(page.locator('.end-title')).toHaveText(/win|tie/i);
-  await page.getByText('Check the seals').click();
+  await page.locator('.seals summary').click();
   await expect(page.locator('.seals-sum')).toHaveText(/All \d+ seals fit their moves/);
   // what it expected was shown, after the moves only
   await expect(page.getByRole('heading', { name: 'What I expected' })).toBeVisible();
