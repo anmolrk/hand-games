@@ -1,24 +1,17 @@
 // "Show": the camera and the hand model. Loads only after a tap on "Play with my hand", with
 // progress. The picture never leaves the device. The hand's points are drawn over the mirrored
-// picture with what they read, so you can see what it sees. A sign counts only after "show", when it
-// is the same for several looks in a row; if it isn't sure, it asks again.
+// picture with what they read, so you can see what it sees. A sign counts only after "show", when
+// the last looks together are sure enough (handModel.js); if they aren't, it asks again.
 import { useEffect, useRef, useState } from 'react';
 import { handTracker, startCamera, stopStream, LOOK_MS } from '../input/handTracker.js';
-import { readHand, nearestHand } from '../input/fingers.js';
-import { readSign } from '../input/signs.js';
-import { createSteady } from '../input/steady.js';
+import { nearestHand } from '../input/fingers.js';
+import { moveChances, thumbHint, voteFor } from '../input/handModel.js';
 import { CATALOG } from '../game/catalog.js';
 
 const BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]];
 const GIVE_UP_MS = 4000;
 const DEBUG = new URLSearchParams(location.search).has('debug');
 const SPREAD_HINT = 'Is your thumb out or folded? Spread it away from your fingers for 5, or fold it over your palm for 4.';
-export const steadyFor = (game) => createSteady({
-  looks: 5,
-  // a resting hand is often a fist: it needs more looks and a hand held still
-  slow: game === 'cricket' ? { 10: 9 } : game === 'sps' ? { stone: 9 } : {},
-  still: game === 'cricket' ? { 10: 0.035 } : game === 'sps' ? { stone: 0.035 } : {},
-});
 
 export default function CameraView({ game, wanted, reading, onMove, onUnsure, onOff }) {
   const cat = CATALOG[game];
@@ -30,7 +23,8 @@ export default function CameraView({ game, wanted, reading, onMove, onUnsure, on
   const [seen, setSeen] = useState(null); // what the hand reads now
   const [allowed, setAllowed] = useState(false); // the visitor tapped "Play with my hand"
   const readingRef = useRef(reading);
-  const steady = useRef(steadyFor(game));
+  const vote = useRef(voteFor(game)); // decides the move, only after "show"
+  const live = useRef(voteFor(game)); // only for the number shown on the picture
   const readSince = useRef(0);
   const lastHands = useRef(null);
   const cb = useRef({ onMove, onUnsure });
@@ -39,7 +33,7 @@ export default function CameraView({ game, wanted, reading, onMove, onUnsure, on
 
   // a new "show": start counting looks from zero
   useEffect(() => {
-    steady.current.reset();
+    vote.current.reset();
     readSince.current = reading ? performance.now() : 0;
   }, [reading]);
 
@@ -90,13 +84,13 @@ export default function CameraView({ game, wanted, reading, onMove, onUnsure, on
         const aspect = v.videoWidth / v.videoHeight;
         const hand = nearestHand(hands, aspect);
         lastHands.current = hand;
-        const shape = hand ? readHand(hand.world.length === 21 ? hand.world : hand.image) : null;
-        const value = shape ? readSign(game, shape) : null;
-        const hint = value === null && game === 'cricket' ? shape?.hint ?? null : null;
-        setSeen({ hand: !!hand, value, hint });
+        const chances = hand ? moveChances(game, hand.world.length === 21 ? hand.world : hand.image) : null;
+        const hint = game === 'cricket' ? thumbHint(chances) : null;
+        const now = live.current.push(chances);
+        setSeen({ hand: !!hand, value: now.value, sure: now.sure, hint });
         draw(ctx, canvas.current, v, hands, hand, lineColor, dotColor);
         if (readingRef.current) {
-          const r = steady.current.push(value, hand ? hand.image[0] : null);
+          const r = vote.current.push(chances, hand ? hand.image[0] : null);
           if (r.steady !== null) {
             readingRef.current = false;
             cb.current.onMove(r.steady);
@@ -127,7 +121,7 @@ export default function CameraView({ game, wanted, reading, onMove, onUnsure, on
       <div className="cam-view">
         <video ref={video} className="cam-video" playsInline muted aria-hidden="true" />
         <canvas ref={canvas} className="cam-points" aria-hidden="true" />
-        {status === 'on' && label && <span className="cam-read" aria-hidden="true">{label}</span>}
+        {status === 'on' && label && <span className="cam-read" aria-hidden="true">{label}{seen?.value != null && <small> {Math.round(seen.sure * 100)}%</small>}</span>}
         {status === 'loading' && (
           <div className="cam-load">
             <span>Loading the hand model</span>

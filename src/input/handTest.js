@@ -8,9 +8,7 @@
 //   frame: { world: [[x, y, z] × 21], image: [[x, y, z] × 21], side: 'Left' | 'Right' | null }
 // frames are the looks while the game was reading, in order. No pictures, no time of day.
 
-import { readHand } from './fingers.js';
-import { cricketNumber } from './signs.js';
-import { createSteady } from './steady.js';
+import { moveChances, voteFor } from './handModel.js';
 import { shuffle } from '../lib/random.js';
 
 export const HAND_TEST_VERSION = 1;
@@ -38,17 +36,23 @@ export const toFrame = (hand) => ({
 });
 const points = (arr) => arr.map(([x, y, z]) => ({ x, y, z }));
 
-/** What one frame reads as a cricket number (null: not sure), from the world points as in the game. */
-export function readFrame(frame) {
+/** The chances of 1 to 10 for one frame, from the world points as in the game. */
+export function frameChances(frame) {
   const pts = frame.world?.length === 21 ? frame.world : frame.image;
-  return cricketNumber(readHand(points(pts)));
+  return moveChances('cricket', points(pts));
 }
 
-/** The game's answer for a trial: its frames, in order, through the same steady counting. */
+/** The likeliest number of one frame, or null when none reaches 50%. */
+export function readFrame(frame) {
+  const [n, p] = Object.entries(frameChances(frame)).reduce((a, b) => (b[1] > a[1] ? b : a));
+  return p >= 0.5 ? Number(n) : null;
+}
+
+/** The game's answer for a trial: its frames, in order, through the same vote. */
 export function replayTrial(trial) {
-  const s = createSteady({ looks: 5, slow: { 10: 9 }, still: { 10: 0.035 } });
+  const s = voteFor('cricket');
   for (const f of trial.frames) {
-    const r = s.push(readFrame(f), f.image ? { x: f.image[0][0], y: f.image[0][1] } : null);
+    const r = s.push(frameChances(f), f.image ? { x: f.image[0][0], y: f.image[0][1] } : null);
     if (r.steady !== null) return r.steady;
   }
   return null;

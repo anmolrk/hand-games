@@ -528,6 +528,7 @@ html.is-hidden *, html.is-hidden *::before, html.is-hidden *::after { animation-
   position: absolute; top: 8px; right: 8px; min-width: 44px; padding: 4px 12px; border-radius: var(--r-pill); text-align: center;
   background: var(--cam-scrim); color: var(--cam-ink); font: 700 22px/1.2 var(--mono);
 }
+.cam-read small { font-size: 12px; font-weight: 500; opacity: .8; }
 .cam.is-reading .cam-view, .cam-view.is-reading { box-shadow: inset 0 0 0 3px var(--accent); }
 .cam-load { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; color: var(--cam-ink); font-size: 14px; background: var(--cam-scrim); }
 .cam-load progress { width: 200px; accent-color: var(--accent); }

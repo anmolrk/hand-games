@@ -5,15 +5,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { handTracker, startCamera, stopStream, LOOK_MS } from '../input/handTracker.js';
 import { nearestHand } from '../input/fingers.js';
-import { makePlan, toFrame, readFrame, verdict, summarize, MAX_FRAMES, HAND_TEST_VERSION } from '../input/handTest.js';
-import { createSteady } from '../input/steady.js';
+import { makePlan, toFrame, readFrame, frameChances, verdict, summarize, MAX_FRAMES, HAND_TEST_VERSION } from '../input/handTest.js';
+import { voteFor } from '../input/handModel.js';
 import Hand, { shapeOf } from './Hand.jsx';
 import { draw } from './CameraView.jsx';
 
 const READY_MS = 2000;
 const GIVE_UP_MS = 4000;
 const SHOW_MS = 1100;
-const steadyCricket = () => createSteady({ looks: 5, slow: { 10: 9 }, still: { 10: 0.035 } });
+const steadyCricket = () => voteFor('cricket');
 
 export default function HandTest() {
   const video = useRef(null);
@@ -94,7 +94,7 @@ export default function HandTest() {
         const s = st.current;
         if (s.phase === 'reading') {
           if (frame && s.frames.length < MAX_FRAMES) s.frames.push(frame);
-          const r = s.steady.push(value, hand ? hand.image[0] : null);
+          const r = s.steady.push(frame ? frameChances(frame) : null, hand ? hand.image[0] : null);
           if (r.steady !== null) finishRef.current(r.steady);
           else if (performance.now() - s.since > GIVE_UP_MS) finishRef.current(null);
         }
