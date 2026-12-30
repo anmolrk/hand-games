@@ -744,8 +744,24 @@ html.is-hidden *, html.is-hidden *::before, html.is-hidden *::after { animation-
 }
 
 /* the choices, hands free: the sign next to each */
-.choice { display: inline-flex; align-items: center; gap: 10px; }
-.choice-sign { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 500; opacity: .85; }
-.choice-hand { display: inline-block; width: 20px; }
-.choice.is-picked { box-shadow: 0 0 0 3px var(--accent); }
+.pick { display: inline-flex; align-items: center; gap: 10px; }
+.pick-sign { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 500; opacity: .85; }
+.pick-hand { display: inline-block; width: 20px; }
+.pick.is-picked { box-shadow: 0 0 0 3px var(--accent); }
 .step-hands { color: var(--heading); font-weight: 600; }
+
+/* dialogs: the keys, "Leave this match?" */
+.dialog { max-width: min(440px, calc(100vw - 32px)); padding: 20px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg); }
+.dialog::backdrop { background: rgba(0, 0, 0, .45); }
+.dialog > * + * { margin-top: 12px; }
+.dialog-note { font-size: 14px; color: var(--text-muted); }
+.keys { display: grid; gap: 6px; margin: 0; }
+.keys div { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.keys dd { margin: 0; font-size: 14px; }
+.keys kbd { white-space: normal; }
+
+/* keyboard: the tip under the buttons, and the button of a pressed key moves */
+.key-tip { font-size: 13px; color: var(--text-muted); }
+@media (hover: none), (pointer: coarse) { .key-tip, .keys-btn { display: none; } }
+.pad-btn.is-pressed { border-color: var(--accent); background: var(--accent-soft); }
+@media (prefers-reduced-motion: no-preference) { .pad-btn.is-pressed { transform: scale(.92); } }

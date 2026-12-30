@@ -4,7 +4,7 @@
 import Hand, { shapeOf } from './Hand.jsx';
 import { CATALOG } from '../game/catalog.js';
 
-export default function TapPad({ game, enabled, onMove, picked, slim = false }) {
+export default function TapPad({ game, enabled, onMove, picked, pressed = null, slim = false }) {
   const cat = CATALOG[game];
   return (
     <div className={`pad pad--${game} ${slim ? 'pad--slim' : ''}`} role="group" aria-label={game === 'cricket' ? 'Your number' : 'Your sign'}>
@@ -12,7 +12,7 @@ export default function TapPad({ game, enabled, onMove, picked, slim = false }) 
         <button
           key={m}
           type="button"
-          className={`pad-btn ${picked === m ? 'is-picked' : ''}`}
+          className={`pad-btn ${picked === m ? 'is-picked' : ''} ${pressed === m ? 'is-pressed' : ''}`}
           disabled={!enabled}
           aria-keyshortcuts={cat.keyOf(m)}
           onClick={() => onMove(m)}

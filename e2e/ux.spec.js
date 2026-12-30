@@ -12,6 +12,28 @@ async function openCricket(page) {
   await expect(page.getByRole('heading', { name: 'Hand Cricket' })).toBeVisible();
 }
 const mode = (page, name) => page.getByRole('radio', { name }).click();
+// wait for the next thing to do: 'ball' (a move is taken), 'over'; "Bat or bowl?" is answered with 1
+async function turn(page) {
+  const bat = page.getByRole('button', { name: /^Bat first/ });
+  for (;;) {
+    const st = await Promise.race([
+      page.locator('.pad-btn:not([disabled])').first().waitFor({ timeout: 20000 }).then(() => 'ball'),
+      bat.waitFor({ timeout: 20000 }).then(() => 'choose'),
+      page.getByRole('button', { name: /Play again/ }).waitFor({ timeout: 20000 }).then(() => 'over'),
+    ]);
+    if (st !== 'choose') return st;
+    await page.keyboard.press('1');
+    await bat.waitFor({ state: 'detached' });
+  }
+}
+const moves = (page) => page.evaluate(() => (window.__trace || []).filter((t) => t.startsWith('move:')).length);
+// "All games"; in the middle of a match it asks first: Leave
+async function allGames(page) {
+  await page.getByRole('button', { name: 'All games' }).click();
+  const leave = page.getByRole('button', { name: 'Leave' });
+  if (await leave.isVisible().catch(() => false)) await leave.click();
+  await expect(page.getByRole('heading', { name: 'What do you want to play?' })).toBeVisible();
+}
 // tap "Play with my hand", then skip the setup (part 2 has its own tests)
 async function startCam(page) {
   await page.getByRole('button', { name: 'Play with my hand' }).click();
@@ -154,7 +176,7 @@ test('part 2: the setup once: an open hand, a tick, a fist, a tick, then the gam
   await expect(page.locator('.count')).toBeVisible();
   expect(await page.evaluate(() => window.__early)).toBe(0);
   // not again in this visit: another game, the camera again
-  await page.getByRole('button', { name: 'All games' }).click();
+  await allGames(page);
   await page.getByRole('button', { name: /Stone Paper Scissors/ }).click();
   await mode(page, 'Show');
   await page.getByRole('button', { name: 'First to 3' }).click();
@@ -286,7 +308,7 @@ test('part 4: first to 3, 5 or 10 by sign; by voice "odd", "bowling", "तीन
   await showSign(page, 3);
   await expect(page.locator('.board')).toContainText('First to 3', { timeout: 8000 });
   // voice, in cricket
-  await page.getByRole('button', { name: 'All games' }).click();
+  await allGames(page);
   await page.getByRole('button', { name: /Hand Cricket/ }).click();
   await mode(page, 'Say');
   // "odd" for the call, "four" for the toss ball, "bowling" if we won the toss, then "four" for every ball
@@ -300,7 +322,7 @@ test('part 4: first to 3, 5 or 10 by sign; by voice "odd", "bowling", "तीन
   const youBowl = await page.locator('.board').textContent();
   if (await page.evaluate(() => window.__sayQueue.length === 0)) expect(youBowl).toContain('Computer bats');
   // Hindi: "फिर से" for the next match
-  await page.getByRole('button', { name: 'All games' }).click();
+  await allGames(page);
   await page.getByRole('button', { name: /Stone Paper Scissors/ }).click();
   await mode(page, 'Say');
   await page.evaluate(() => { window.__sayQueue = ['तीन']; window.__say = 'stone'; });
@@ -309,4 +331,131 @@ test('part 4: first to 3, 5 or 10 by sign; by voice "odd", "bowling", "तीन
   await expect(page.getByRole('button', { name: /Play again/ })).toBeVisible({ timeout: 60000 });
   await page.evaluate(() => { window.__sayQueue = ['फिर से']; });
   await expect(page.getByRole('heading', { name: /First to how many/ })).toBeVisible({ timeout: 10000 });
+});
+
+test('part 5: the keys tip, a pressed key moves its button, the number pad, and the tip goes after three key moves', async ({ page }) => {
+  await fakeDevices(page);
+  await openCricket(page);
+  await page.keyboard.press('Enter'); // Odd: the main button
+  await expect(page.locator('.key-tip')).toHaveText('Tip: press 1 to 9, and 0 for 10.');
+  await page.locator('.pad-btn:not([disabled])').first().waitFor();
+  await page.keyboard.press('Numpad7');
+  await expect(page.locator('.pad-btn.is-pressed')).toHaveText(/^7/);
+  await expect(page.locator('.status')).toHaveText(/You showed 7/);
+  for (const k of ['3', '4']) {
+    await turn(page);
+    await page.keyboard.press(k);
+    await page.waitForTimeout(100);
+  }
+  await expect(page.locator('.key-tip')).toHaveCount(0);
+  await page.goto('./');
+  await page.getByRole('button', { name: /Hand Cricket/ }).click();
+  await page.keyboard.press('Enter');
+  await page.locator('.pad-btn:not([disabled])').first().waitFor();
+  await expect(page.locator('.key-tip')).toHaveCount(0);
+});
+
+test('part 5: quick keys: a number pressed during the result skips it and counts for the next ball, always after its seal', async ({ page }) => {
+  await fakeDevices(page);
+  await openCricket(page);
+  await page.keyboard.press('Enter');
+  await turn(page);
+  await page.keyboard.press('2'); // the toss
+  await turn(page);
+  let quick = 0;
+  for (let i = 0; i < 40 && quick < 4; i++) {
+    if ((await turn(page)) === 'over') {
+      // a short match: the next one, by keys (Play again, then Odd and the toss)
+      await page.keyboard.press('Enter');
+      await page.getByRole('heading', { name: /odd or even/ }).waitFor();
+      await page.keyboard.press('Enter');
+      await turn(page);
+      await page.keyboard.press('5');
+      continue;
+    }
+    const before = await moves(page);
+    await page.keyboard.press(String((i % 9) + 1));
+    // the result shows: press the next number at once
+    await expect.poll(() => moves(page)).toBe(before + 1);
+    if (await page.getByRole('button', { name: /Play again/ }).isVisible()) continue;
+    const t0 = Date.now();
+    await page.keyboard.press(String(((i + 4) % 9) + 1));
+    // it skipped the result: the next ball is played well before the result's own pause would end
+    const played = await expect.poll(() => moves(page), { timeout: 3000 }).toBe(before + 2).then(() => true, () => false);
+    if (played) { quick++; expect(Date.now() - t0).toBeLessThan(1000); }
+  }
+  expect(quick).toBeGreaterThanOrEqual(4);
+  const trace = await page.evaluate(() => window.__trace);
+  // every move came right after the seal of its own round
+  for (let i = 0; i < trace.length; i++) if (trace[i].startsWith('move:')) expect(trace[i - 1]).toBe(`sealed:${trace[i].slice(5)}`);
+});
+
+test('part 5: from the toss to "Play again" without the mouse; Esc asks first; ? lists the keys; M, C, V, T', async ({ page }) => {
+  test.setTimeout(240000);
+  const errors = watchErrors(page);
+  await fakeDevices(page);
+  await page.goto('./');
+  await expect(page.getByRole('heading', { name: 'What do you want to play?' })).toBeVisible();
+  await page.keyboard.press('1'); // Hand Cricket
+  await expect(page.getByRole('heading', { name: 'Hand Cricket' })).toBeVisible();
+  // ? lists the keys, Esc closes the list
+  await page.keyboard.press('?');
+  await expect(page.getByRole('dialog', { name: 'Keys' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // M is the sound; C, V, T the way of playing
+  const sound = page.locator('.game-bar .icon-btn').first();
+  const was = await sound.getAttribute('aria-pressed');
+  await page.keyboard.press('m');
+  await expect(sound).not.toHaveAttribute('aria-pressed', was);
+  await page.keyboard.press('m');
+  await page.keyboard.press('c');
+  await expect(page.getByRole('radio', { name: 'Show' })).toBeChecked();
+  await page.keyboard.press('v');
+  await expect(page.getByRole('radio', { name: 'Say' })).toBeChecked();
+  await page.keyboard.press('t');
+  await expect(page.getByRole('radio', { name: 'Tap' })).toBeChecked();
+  // the match by keys only
+  await page.keyboard.press('Enter'); // Odd
+  for (let i = 0; i < 400; i++) {
+    const state = await Promise.race([
+      page.getByRole('button', { name: /Play again/ }).waitFor({ timeout: 15000 }).then(() => 'over'),
+      page.locator('.pad-btn:not([disabled])').first().waitFor({ timeout: 15000 }).then(() => 'ball'),
+      page.getByRole('button', { name: /^Bat first/ }).waitFor({ timeout: 15000 }).then(() => 'choose'),
+    ]);
+    if (state === 'over') break;
+    await page.keyboard.press(state === 'choose' ? '1' : String((i * 3) % 10));
+    await page.waitForTimeout(120);
+    // Esc in the middle asks first; Stay keeps the match
+    if (i === 3) {
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog', { name: 'Leave this match?' })).toBeVisible();
+      await page.keyboard.press('Enter'); // Stay has the focus
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'Hand Cricket' })).toBeVisible();
+    }
+  }
+  await expect(page.getByRole('button', { name: /Play again/ })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: /odd or even/ })).toBeVisible();
+  // not in a match: Esc goes back at once
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('heading', { name: 'What do you want to play?' })).toBeVisible();
+  errors.check();
+});
+
+test('part 5: typing in a field never triggers the keys', async ({ page }) => {
+  await fakeDevices(page);
+  await openCricket(page);
+  await page.evaluate(() => { const i = document.createElement('input'); i.id = 'field'; document.querySelector('.game-bar').append(i); });
+  await page.locator('#field').fill('');
+  await page.locator('#field').press('1');
+  await page.locator('#field').press('m');
+  await page.locator('#field').press('c');
+  await page.locator('#field').press('?');
+  await page.locator('#field').press('Escape');
+  await expect(page.getByRole('radio', { name: 'Tap' })).toBeChecked();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: /odd or even/ })).toBeVisible();
+  await expect(page.locator('#field')).toHaveValue('1mc?');
 });

@@ -79,6 +79,10 @@ export function useMatch(game, { mode, slow, inputReady = true, waitText = '' })
   waitRef.current = waitText;
   const waitingCount = useRef(null); // the round (token) whose countdown waits for the input
   const counting = useRef(false);
+  // the result's pause, which a key or a tap may cut short: { timer, fn, toRound }
+  const pending = useRef(null);
+  // a quick player's number, pressed during the result: used for the next ball, after its seal
+  const queued = useRef(null);
 
   const set = useCallback((patch) => {
     v.current = { ...v.current, ...(typeof patch === 'function' ? patch(v.current) : patch) };
@@ -88,7 +92,23 @@ export function useMatch(game, { mode, slow, inputReady = true, waitText = '' })
     const t = setTimeout(() => { timers.current.delete(t); f(); }, ms);
     timers.current.add(t);
   }, []);
-  const clearTimers = () => { timers.current.forEach(clearTimeout); timers.current.clear(); };
+  const clearTimers = () => { timers.current.forEach(clearTimeout); timers.current.clear(); pending.current = null; queued.current = null; };
+  // the pause after a result: skip() runs fn at once. toRound: fn starts the next round.
+  const afterResult = useCallback((ms, fn, toRound) => {
+    const p = { fn, toRound, timer: null };
+    p.timer = setTimeout(() => { timers.current.delete(p.timer); if (pending.current === p) pending.current = null; fn(); }, ms);
+    timers.current.add(p.timer);
+    pending.current = p;
+  }, []);
+  const skip = useCallback(() => {
+    const p = pending.current;
+    if (!p) return false;
+    pending.current = null;
+    clearTimeout(p.timer);
+    timers.current.delete(p.timer);
+    p.fn();
+    return true;
+  }, []);
 
   if (!brain.current) brain.current = loadBrain();
 
@@ -155,10 +175,18 @@ export function useMatch(game, { mode, slow, inputReady = true, waitText = '' })
         getMove: async () => {
           if (token.current !== my) throw new Error('gone');
           play('seal');
+          trace('sealed', info.round);
           const waiting = gate.current.wait(info.options);
-          if (modeRef.current !== 'tap') countdown(my);
+          // a number pressed during the last result: used now, after this round's seal
+          if (queued.current !== null && info.options.includes(queued.current)) {
+            const q = queued.current;
+            queued.current = null;
+            gate.current.offer(q, 'tap');
+          } else queued.current = null;
+          if (!gate.current.open) { /* already taken */ } else if (modeRef.current !== 'tap') countdown(my);
           else set({ message: info.kind === 'toss' ? 'Pick a number for the toss.' : '' });
           const r = await waiting;
+          trace('move', info.round);
           source = r.source;
           return r.move;
         },
@@ -223,24 +251,42 @@ export function useMatch(game, { mode, slow, inputReady = true, waitText = '' })
     set((s) => ({ rules: next, reveal, seals: [...s.seals, seal], round: { ...s.round, phase: 'result', reading: false, countdown: null }, message: roundText(game, reveal, next) }));
 
     const pause = (slow ? 900 : 1700) + (reveal.out ? 700 : 0);
-    if (game === 'cricket' && next.phase === 'over') return later(pause, () => finish(next));
-    if (game !== 'cricket' && next.winner !== null) return later(pause, () => finish(next));
+    if (game === 'cricket' && next.phase === 'over') return afterResult(pause, () => finish(next), false);
+    if (game !== 'cricket' && next.winner !== null) return afterResult(pause, () => finish(next), false);
     if (game === 'cricket' && next.phase === 'choose') {
-      if (next.tossWinner === 0) return later(pause * 0.6, () => set({ stage: 'choose', round: null }));
+      if (next.tossWinner === 0) return afterResult(pause * 0.6, () => set({ stage: 'choose', round: null }), false);
       const choice = Math.random() < 0.5 ? 'bat' : 'bowl';
-      return later(pause, () => {
+      return afterResult(pause, () => {
         const rules = chooseRole(next, choice);
         const banner = tossBanner(rules);
         set({ rules, banner, message: banner.text });
         later(TOSS_MS, () => { set({ banner: null }); runRound(); });
-      });
+      }, false);
     }
-    later(pause, runRound);
-  }, [cat, countdown, finish, game, later, set, slow]);
+    afterResult(pause, runRound, true);
+  }, [afterResult, cat, countdown, finish, game, later, set, slow]);
 
   const live = {
     /** Your move from any input. Returns true if it counted. */
     offer: (move, source) => gate.current.offer(move, source),
+    /**
+     * A key pressed while the round is not open for it (its result shows, or the computer is still
+     * sealing): it counts for the next ball, after that ball's seal. Returns true if kept.
+     */
+    queue: (move) => {
+      const s = v.current;
+      if (s.stage !== 'round' || !s.round) return false;
+      if (s.round.phase === 'result') {
+        if (!pending.current?.toRound) return false; // an innings or the match ends: no next ball yet
+        queued.current = move;
+        skip();
+        return true;
+      }
+      if (!gate.current.open) { queued.current = move; return true; } // still sealing: right after the seal
+      return false;
+    },
+    /** Cut the result's pause short (any key or tap). */
+    skip: () => skip(),
     /** The camera or the voice was not sure: say why, count down again. Same round, same seal. */
     askAgain: (why) => {
       if (!gate.current.open) return;
@@ -284,6 +330,10 @@ export function useMatch(game, { mode, slow, inputReady = true, waitText = '' })
   const gateOpen = useCallback(() => gate.current.open, []);
   return { view, actions, gateOpen };
 }
+
+// the order of seals and moves, for the browser tests only (the test build)
+const TRACE = import.meta.env?.MODE === 'e2e';
+function trace(what, round) { if (TRACE) (window.__trace ||= []).push(`${what}:${round}`); }
 
 function soundOf(game, r) {
   if (game === 'cricket') {

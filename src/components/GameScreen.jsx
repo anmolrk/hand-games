@@ -20,12 +20,17 @@ import MatchEnd from './MatchEnd.jsx';
 import { CameraPrompt, CameraWindow } from './CameraView.jsx';
 import ListenView, { VoicePrompt, useVoice } from './ListenView.jsx';
 import SignGuide from './SignGuide.jsx';
+import { KeysHelp, LeaveDialog } from './Dialogs.jsx';
 import HandSetup, { useHandSetup } from './HandSetup.jsx';
 import Hand, { shapeOf } from './Hand.jsx';
 import { CHOICES, createChoiceReader, parseChoice, signText } from '../game/choices.js';
 import Icon from './Icon.jsx';
 
 const OWN_KEYS = 'input, select, textarea, [contenteditable]';
+// on a computer: a tip under the buttons until three moves were made by key (on this device)
+const KEY_MOVES = 'hand-games:keymoves';
+const readKeyMoves = () => { try { return Number(localStorage.getItem(KEY_MOVES)) || 0; } catch { return 0; } };
+const KEY_TIP = { cricket: 'Tip: press 1 to 9, and 0 for 10.', swg: 'Tip: press S, W or G.', sps: 'Tip: press 1, 2 or 3.' };
 
 // while a round waits for the camera or the microphone, the line under the picture says why
 // (not allowed / could not start: the camera's or the microphone's own line says it, once)
@@ -117,22 +122,55 @@ export default function GameScreen({ game, onBack }) {
   });
   const camOff = useCallback(() => { cam.off(); setMode('tap'); }, [cam]);
 
-  // keys: 1 to 9 and 0 in cricket, S W G, 1 2 3; O / E for the toss call, B / F for bat or field
+  // the keyboard, everywhere in the game (never while typing in a field)
+  const [keysOpen, setKeysOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [pressed, setPressed] = useState(null);
+  const [keyMoves, setKeyMoves] = useState(readKeyMoves);
+  const midMatch = stage === 'round' || stage === 'choose' || (view.seals.length > 0 && stage !== 'over');
+  const back = useCallback(() => { if (midMatch) setLeaving(true); else onBack(); }, [midMatch, onBack]);
+  const press = useCallback((move) => {
+    setPressed(move);
+    setTimeout(() => setPressed((p) => (p === move ? null : p)), 160);
+    setKeyMoves((n) => { const k = n + 1; try { localStorage.setItem(KEY_MOVES, String(k)); } catch { /* private */ } return k; });
+  }, []);
   useEffect(() => {
     const onKey = (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.(OWN_KEYS)) return;
-      const k = e.key.toLowerCase();
+      if (document.querySelector('dialog[open]')) return; // the dialog has the keys
+      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      if (k === '?') { e.preventDefault(); setKeysOpen(true); return; }
+      if (k === 'Escape') { e.preventDefault(); back(); return; }
+      if (k === 'm') { setMuted(!isMuted()); return; }
+      if (k === 'c' && canShow) { setMode('show'); return; }
+      if (k === 'v' && canSay) { setMode('say'); return; }
+      if (k === 't') { setMode('tap'); return; }
+      if (k === 'Enter') {
+        // a focused button, link or switch does its own Enter
+        if (e.target.closest?.('button, a, summary, [role="radio"]')) return;
+        // the camera's or the microphone's start first (after C or V), then the step's main choice
+        const main = [...document.querySelectorAll('.game .cam--off [data-main], .game [data-main]')].find((b) => b.offsetParent && !b.disabled);
+        if (main) { e.preventDefault(); main.click(); return; }
+        if (actions.skip()) e.preventDefault();
+        return;
+      }
       if (stage === 'call' && (k === 'o' || k === 'e')) { pickChoice(k === 'o' ? 'odd' : 'even'); return; }
       if (stage === 'choose' && (k === 'b' || k === 'f')) { pickChoice(k === 'b' ? 'bat' : 'bowl'); return; }
-      const choice = choiceStage && choiceStage !== 'over' && CHOICES[choiceStage].find((o) => o.key === k);
+      // the number pad: its keys as digits, also with Num Lock off
+      const key = /^Numpad\d$/.test(e.code) ? e.code.slice(6) : k;
+      const choice = choiceStage && choiceStage !== 'over' && CHOICES[choiceStage].find((o) => o.key === key);
       if (choice) { e.preventDefault(); pickChoice(choice.id); return; }
-      const move = cat.keys[k];
-      if (move !== undefined && gateOpen()) { e.preventDefault(); actions.offer(move, 'tap'); }
+      const move = cat.keys[key];
+      if (move === undefined) return;
+      e.preventDefault();
+      if (gateOpen() ? actions.offer(move, 'tap') : actions.queue(move)) press(move);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [actions, cat, gateOpen, stage, choiceStage, pickChoice]);
+  }, [actions, back, canSay, canShow, cat, gateOpen, stage, choiceStage, pickChoice, press]);
 
+  const closeKeys = useCallback(() => setKeysOpen(false), []);
+  const stay = useCallback(() => setLeaving(false), []);
   const revealKey = reveal ? { ...reveal, key: view.seals.length } : null;
   const camShown = mode === 'show' && cam.allowed && cam.status !== 'denied' && cam.status !== 'failed' && cam.status !== 'lost';
   const prompt = mode === 'show' && !camShown ? 'cam' : mode === 'say' && !voice.ready ? 'voice' : null;
@@ -165,13 +203,16 @@ export default function GameScreen({ game, onBack }) {
   return (
     <section className={`game game--${game} ${slim ? 'is-slim' : ''}`} aria-labelledby="game-title" ref={top}>
       <div className="game-bar">
-        <button type="button" className="btn btn--sm btn--ghost" onClick={onBack}><Icon name="back" />All games</button>
+        <button type="button" className="btn btn--sm btn--ghost" onClick={back}><Icon name="back" />All games</button>
         <h1 id="game-title" className="game-title">{cat.title}</h1>
         <ModeSwitch mode={mode} onChange={setMode} canSay={canSay} canShow={canShow} />
         <button type="button" className="icon-btn" aria-pressed={muted} aria-label={muted ? 'Sound off' : 'Sound on'} title={muted ? 'Sound off' : 'Sound on'} onClick={() => setMuted(!muted)}>
           <Icon name={muted ? 'muted' : 'sound'} />
         </button>
+        <button type="button" className="icon-btn keys-btn" aria-label="Keys" title="Keys (?)" onClick={() => setKeysOpen(true)}><Icon name="keys" /></button>
       </div>
+      <KeysHelp open={keysOpen} onClose={closeKeys} game={game} />
+      <LeaveDialog open={leaving} onStay={stay} onLeave={onBack} />
 
       <div className="game-grid">
         <div className="arena-col">
@@ -243,7 +284,8 @@ export default function GameScreen({ game, onBack }) {
               {mode === 'say' && voice.ready && (choiceStage
                 ? <ListenView key={`choice-${choiceStage}`} voice={voice} game={game} reading={!picked} again={listenAgain} onMove={pickSaid} onUnsure={choiceUnsure} lang={lang} parse={choiceParse} label={choiceLabel} hint={sayHint(stage)} />
                 : <ListenView voice={voice} game={game} reading={reading} onMove={onSay} onUnsure={askAgain} lang={lang} />)}
-              {stage === 'round' && <TapPad game={game} enabled={inRound} onMove={tap} slim={slim} picked={round?.phase === 'result' ? reveal?.you : null} />}
+              {stage === 'round' && <TapPad game={game} enabled={inRound} onMove={tap} slim={slim} pressed={pressed} picked={round?.phase === 'result' ? reveal?.you : null} />}
+              {stage === 'round' && keyMoves < 3 && <p className="key-tip">{KEY_TIP[game]}</p>}
               {/* the buttons first: they always work; the camera's or the microphone's start below them */}
               {prompt === 'cam' && <CameraPrompt status={cam.status} onAllow={cam.allow} />}
               {prompt === 'voice' && <VoicePrompt voice={voice} game={game} lang={lang} setLang={setLang} />}
@@ -274,8 +316,8 @@ const sayHint = (stage) => ({ call: 'Say "odd" or "even".', choose: 'Say "bat" o
 /** The sign for a choice, written next to it: a small drawn hand and its name. */
 export function SignHint({ sign }) {
   return (
-    <span className="choice-sign">
-      <span className="choice-hand" aria-hidden="true"><Hand shape={shapeOf('cricket', sign)} who="you" /></span>
+    <span className="pick-sign">
+      <span className="pick-hand" aria-hidden="true"><Hand shape={shapeOf('cricket', sign)} who="you" /></span>
       <span>{signText(sign)}</span>
     </span>
   );
@@ -283,8 +325,8 @@ export function SignHint({ sign }) {
 
 function Choice({ o, label, primary = false, picked, onPick }) {
   return (
-    <button type="button" className={`btn choice ${primary ? 'btn--primary' : 'btn--line'} ${picked === o.id ? 'is-picked' : ''}`} onClick={() => onPick(o.id)} autoFocus={primary} data-main={primary || undefined} aria-keyshortcuts={o.key}>
-      <span className="choice-label">{label}</span>
+    <button type="button" className={`btn pick ${primary ? 'btn--primary' : 'btn--line'} ${picked === o.id ? 'is-picked' : ''}`} onClick={() => onPick(o.id)} autoFocus={primary} data-main={primary || undefined} aria-keyshortcuts={o.key}>
+      <span className="pick-label">{label}</span>
       <SignHint sign={o.sign} />
       <kbd aria-hidden="true">{o.key}</kbd>
     </button>

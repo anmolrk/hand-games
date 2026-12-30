@@ -51,7 +51,7 @@ export default function MatchEnd({ game, view, onAgain, hint = null }) {
       <ul className="notes">{view.notes.map((n) => <li key={n}>{n}</li>)}</ul>
       <SealCheck game={game} seals={view.seals} />
       <div className="end-actions">
-        <button type="button" className="btn btn--primary choice" onClick={onAgain} autoFocus data-main><span className="choice-label">Play again</span>{hint}</button>
+        <button type="button" className="btn btn--primary pick" onClick={onAgain} autoFocus data-main><span className="pick-label">Play again</span>{hint}</button>
       </div>
     </section>
   );
