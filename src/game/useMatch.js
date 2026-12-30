@@ -45,7 +45,18 @@ function emptyView(game) {
     notes: null,
     record: null,
     lastBalls: [],
+    banner: null, // after the toss, for TOSS_MS: { won, youBat }
   };
+}
+
+// after the toss: who won and who bats, held for 2 seconds before the first ball
+export const TOSS_MS = 2000;
+export function tossBanner(rules) {
+  const won = rules.tossWinner === 0;
+  const youBat = rules.innings[0].batter === 0;
+  const choice = rules.choice;
+  const who = won ? 'You won the toss and chose' : 'The computer won the toss and chose';
+  return { won, youBat, text: `${who} to ${choice}. ${youBat ? 'You bat' : 'The computer bats'} first.` };
 }
 
 export function useMatch(game, { mode, slow }) {
@@ -194,8 +205,10 @@ export function useMatch(game, { mode, slow }) {
       if (next.tossWinner === 0) return later(pause * 0.6, () => set({ stage: 'choose', round: null }));
       const choice = Math.random() < 0.5 ? 'bat' : 'bowl';
       return later(pause, () => {
-        set({ rules: chooseRole(next, choice), message: `The computer won the toss and chose to ${choice}. You ${choice === 'bat' ? 'bowl' : 'bat'} first.` });
-        later(pause, runRound);
+        const rules = chooseRole(next, choice);
+        const banner = tossBanner(rules);
+        set({ rules, banner, message: banner.text });
+        later(TOSS_MS, () => { set({ banner: null }); runRound(); });
       });
     }
     later(pause, runRound);
@@ -220,8 +233,10 @@ export function useMatch(game, { mode, slow }) {
       later(150, runRound);
     },
     choose: (role) => {
-      set({ rules: chooseRole(v.current.rules, role), stage: 'round', message: `You chose to ${role} first.` });
-      later(400, runRound);
+      const rules = chooseRole(v.current.rules, role);
+      const banner = tossBanner(rules);
+      set({ rules, banner, stage: 'round', message: banner.text });
+      later(TOSS_MS, () => { set({ banner: null }); runRound(); });
     },
     again: () => {
       token.current++;

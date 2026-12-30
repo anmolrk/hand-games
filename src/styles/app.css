@@ -409,9 +409,10 @@ html.is-hidden *, html.is-hidden *::before, html.is-hidden *::after { animation-
 .pair--gun-snake .loser { transform: translateX(calc(var(--D) * .8)); opacity: 0; }
 .pair--stone-scissors .winner { transform: translate(calc(var(--D) * .95), -16px); }
 .pair--stone-scissors .blade-a { transform: rotate(-24deg); transform-origin: 4px 0; }
-.pair--paper-stone .winner { transform: translateX(var(--D)); }
-.pair--paper-stone .paper-left, .pair--paper-stone .paper-right { transform: scaleX(.55); }
-.pair--paper-stone .loser { opacity: 0; }
+.wrap path:not(.paper-lines) { fill: var(--paper); stroke: var(--paper-edge); stroke-width: 1.5; }
+.wrap, .wrap-l, .wrap-r { transform-box: fill-box; }
+.wrap { transform-origin: 50% 100%; } .wrap-l { transform-origin: 0 50%; } .wrap-r { transform-origin: 100% 50%; }
+.pair--paper-stone .winner { transform: translateX(var(--D)); opacity: 0; }
 .pair--scissors-paper .loser { opacity: 0; }
 .pair--scissors-paper .people { opacity: 1; }
 .pair--scissors-paper .winner { transform: translateX(calc(var(--D) * 1.3)); opacity: 0; }
@@ -427,9 +428,10 @@ html.is-hidden *, html.is-hidden *::before, html.is-hidden *::after { animation-
   .pair--gun-snake .loser { animation: flee 1s cubic-bezier(.5, 0, .6, 1) .55s both; }
   .pair--stone-scissors .winner { animation: drop-bounce 1s cubic-bezier(.3, .7, .4, 1) both; }
   .pair--stone-scissors .blade-a { animation: bend .4s var(--ease) .45s both; }
-  .pair--paper-stone .winner { animation: glide 1s var(--ease) both; }
-  .pair--paper-stone .paper-left, .pair--paper-stone .paper-right { animation: fold .45s var(--ease) .75s both; }
-  .pair--paper-stone .loser { animation: hide .2s linear .95s both; }
+  .pair--paper-stone .winner { animation: glide-over .75s var(--ease) both; }
+  .pair--paper-stone .wrap-l, .pair--paper-stone .wrap-r { animation: wrap-close .45s var(--ease) .6s both; }
+  .pair--paper-stone .wrap-r { animation-delay: .7s; }
+  .pair--paper-stone .wrap { animation: squeeze .35s ease-out 1.15s both; }
   .pair--scissors-paper .winner { animation: cut 1.1s var(--ease) both; }
   .pair--scissors-paper .loser { animation: hide .15s linear .75s both; }
   .pair--scissors-paper .people { animation: show .2s linear .75s both; }
@@ -451,8 +453,9 @@ html.is-hidden *, html.is-hidden *::before, html.is-hidden *::after { animation-
   100% { transform: translate(calc(var(--D) * .95), -16px); }
 }
 @keyframes bend { from { transform: none; } to { transform: rotate(-24deg); } }
-@keyframes glide { 0% { transform: translateY(-30px); } 70%, 100% { transform: translateX(var(--D)); } }
-@keyframes fold { to { transform: scaleX(.55); } }
+@keyframes glide-over { 0% { transform: translateY(-30px); opacity: 1; } 75% { transform: translateX(var(--D)); opacity: 1; } 100% { transform: translateX(var(--D)); opacity: 0; } }
+@keyframes wrap-close { from { transform: scaleX(0); opacity: 0; } 30% { opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes squeeze { 0%, 100% { transform: none; } 50% { transform: scale(1.06, .92); } }
 @keyframes hide { to { opacity: 0; } }
 @keyframes show { from { opacity: 0; } to { opacity: 1; } }
 @keyframes cut { 0% { transform: none; opacity: 1; } 70% { transform: translateX(var(--D)); opacity: 1; } 100% { transform: translateX(calc(var(--D) * 1.3)); opacity: 0; } }
@@ -525,7 +528,7 @@ html.is-hidden *, html.is-hidden *::before, html.is-hidden *::after { animation-
   position: absolute; top: 8px; right: 8px; min-width: 44px; padding: 4px 12px; border-radius: var(--r-pill); text-align: center;
   background: var(--cam-scrim); color: var(--cam-ink); font: 700 22px/1.2 var(--mono);
 }
-.cam.is-reading .cam-view { box-shadow: inset 0 0 0 3px var(--accent); }
+.cam.is-reading .cam-view, .cam-view.is-reading { box-shadow: inset 0 0 0 3px var(--accent); }
 .cam-load { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; color: var(--cam-ink); font-size: 14px; background: var(--cam-scrim); }
 .cam-load progress { width: 200px; accent-color: var(--accent); }
 .cam-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
@@ -635,3 +638,32 @@ html.is-hidden *, html.is-hidden *::before, html.is-hidden *::after { animation-
 .gallery-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .gallery-grid figure { margin: 0; }
 .gallery-grid figcaption { position: absolute; bottom: 6px; left: 8px; font-size: 12px; font-weight: 600; background: var(--surface); padding: 2px 8px; border-radius: 99px; }
+
+/* hand test (dev server only, ?debug) */
+.htest { padding: 24px 0 40px; display: grid; gap: 14px; }
+.htest-lead { max-width: 70ch; color: var(--text); }
+.htest-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 900px) { .htest-grid { grid-template-columns: minmax(0, 1fr); } }
+.htest .cam-view { max-height: none; }
+.htest-side { padding: 18px; display: grid; gap: 12px; }
+.htest-count { font-size: 13px; color: var(--text-muted); }
+.htest-ask { display: flex; align-items: center; gap: 14px; font-size: 18px; }
+.htest-hand { width: 64px; flex: none; }
+.htest-num { font: 700 32px/1 var(--mono); color: var(--heading); }
+.htest-phase { min-height: 1.5em; font-weight: 600; }
+.htest-miss { padding: 8px; font-size: 13px; color: var(--error); }
+.htest-last { font-size: 14px; color: var(--text-muted); }
+.htest-last.is-right { color: var(--ok); } .htest-last.is-wrong { color: var(--error); }
+
+/* after the toss: who won and who bats (the status line says the same for screen readers) */
+.toss-banner {
+  position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 2;
+  display: grid; justify-items: center; gap: 4px; padding: 14px 24px; border-radius: var(--r-lg);
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow); text-align: center; white-space: nowrap;
+}
+.toss-banner strong { font: 700 clamp(18px, 3.2vw, 24px)/1.15 var(--body); color: var(--heading); }
+.toss-banner span { font-weight: 600; color: var(--accent-ink); }
+@media (prefers-reduced-motion: no-preference) {
+  .toss-banner { animation: banner-in .35s cubic-bezier(.2, .9, .3, 1.2) both; }
+}
+@keyframes banner-in { from { opacity: 0; transform: translate(-50%, -50%) scale(.85); } to { opacity: 1; transform: translate(-50%, -50%); } }

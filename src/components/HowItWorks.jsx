@@ -21,15 +21,17 @@ export default function HowItWorks({ embed }) {
           </p>
           <p>
             The thumb is the hard one. It counts as out only when it is straight, stands clear of the index finger and
-            away from the palm. Anything in between is "not sure", and then the game asks again instead of guessing.
+            away from the palm. With all four fingers out (5 or 4), it counts as folded only when it is bent or lies
+            across the palm. Straight but close to the index finger, it is not sure, and the game asks you to spread
+            or fold it. Anything in between is "not sure", and then the game asks again instead of guessing.
           </p>
         </article>
         <article className="card how-card">
           <h3>The computer reads you</h3>
           <p>
             Eight small readers each guess your next move from one thing: your moves in general, your last move, a
-            win or a loss, your last two moves, your last move with the computer's, how often you repeat, and pure
-            luck as a check. Readers that were right lately count more. All of it runs here and stays in this browser.
+            win or a loss, your last move and how it went, your last two moves, your last move with the computer's,
+            how often you repeat, and pure luck as a check. Readers that were right lately count more. All of it runs here and stays in this browser.
           </p>
           <p>
             It starts from the best mix the rules allow. In the sign games that is pure luck, each sign 1 in 3. In an

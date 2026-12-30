@@ -74,6 +74,12 @@ export default function GameScreen({ game, onBack }) {
           <div className={`arena arena--${game}`}>
             {game === 'cricket' ? <Stadium reveal={revealKey} flash={view.seals.length} /> : <SignScene game={game} reveal={revealKey} />}
             <Players game={game} round={round} reveal={revealKey} />
+            {view.banner && (
+              <div className="toss-banner" aria-hidden="true">
+                <strong>{view.banner.won ? 'You won the toss' : 'The computer won the toss'}</strong>
+                <span>{view.banner.youBat ? 'You bat first' : 'The computer bats first'}</span>
+              </div>
+            )}
             {stage === 'round' && round && (
               <div className="arena-top">
                 <Envelope hash={round.sealHash} open={round.phase === 'result' && !!reveal} label={reveal ? cat.label(reveal.comp) : ''} />

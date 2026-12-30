@@ -79,3 +79,24 @@ test('the computer seals before your move is taken: no tap counts before its sea
   await page.keyboard.press('2');
   await expect(page.locator('.envelope.is-open .env-code')).toHaveText(code);
 });
+
+test('after the toss: who won and who bats, for about 2 seconds, before the first ball', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('./?play=cricket');
+  await page.getByRole('button', { name: /^Odd/ }).click();
+  await expect(page.locator('.pad-btn').first()).toBeEnabled();
+  await page.getByRole('button', { name: /^4/ }).click();
+  const banner = page.locator('.toss-banner');
+  const bat = page.getByRole('button', { name: /^Bat first/ });
+  await expect(banner.or(bat)).toBeVisible({ timeout: 8000 });
+  if (await bat.isVisible()) await bat.click();
+  await expect(banner).toBeVisible();
+  await expect(banner).toHaveText(/(You|The computer) won the toss(You|The computer) bats? first/);
+  await expect(page.locator('.status')).toHaveText(/won the toss and chose to (bat|bowl)\. (You bat|The computer bats) first\./);
+  const t0 = Date.now();
+  await expect(banner).toBeHidden({ timeout: 5000 });
+  expect(Date.now() - t0).toBeGreaterThan(1200);
+  // only then the first ball
+  await expect(page.locator('.pad-btn').first()).toBeEnabled();
+  errors.check();
+});

@@ -1,6 +1,6 @@
 // Each pair of signs has its own short scene, played once after the reveal:
 //   the snake drinks the pond · the gun sinks with bubbles · a "pop" flag scares the snake away
-//   the stone bounces and the scissors bend · the paper folds around the stone ·
+//   the stone bounces and the scissors bend · the paper slides over and wraps the stone ·
 //   the scissors cut the paper into a row of paper people
 // The winner's thing is drawn on the winner's side (you on the left). Transform and opacity only.
 
@@ -28,9 +28,16 @@ const Stone = () => (
 );
 const Paper = () => (
   <g className="obj paper">
-    <g className="paper-left"><path d="M-30-26h30v52h-30z" /></g>
-    <g className="paper-right"><path d="M0-26h24l6 6v46h-30z" /></g>
-    <path className="paper-lines" d="M-24-12h48M-24 0h48M-24 12h36" />
+    {/* each half carries its own lines, so they fold with it */}
+    <g className="paper-left"><path d="M-30-26h30v52h-30z" /><path className="paper-lines" d="M-24-12h24M-24 0h24M-24 12h24" /></g>
+    <g className="paper-right"><path d="M0-26h24l6 6v46h-30z" /><path className="paper-lines" d="M0-12h24M0 0h24M0 12h12" /></g>
+  </g>
+);
+// paper wraps stone: two flaps close over the stone from both sides; its top still shows
+const Wrap = () => (
+  <g className="wrap">
+    <g className="wrap-l"><path d="M-2-4C-20-6-37 4-34 20-31 31-17 38-2 38z" /><path className="paper-lines" d="M-6 0l-16 20M-4 4l-6 30" /></g>
+    <g className="wrap-r"><path d="M-4-4C14-6 33 2 33 15 33 29 18 38-4 38z" /><path className="paper-lines" d="M0 0l16 18M-1 4l5 30" /></g>
   </g>
 );
 const Scissors = () => (
@@ -85,7 +92,7 @@ export default function SignScene({ game, reveal }) {
           </>
         ) : (
           <>
-            <g transform={`translate(${R} ${Y}) scale(${S})`}><g className="loser-at"><g className="loser"><Lose /></g>{win === 'scissors' && lose === 'paper' && <PaperPeople />}</g></g>
+            <g transform={`translate(${R} ${Y}) scale(${S})`}><g className="loser-at"><g className="loser"><Lose /></g>{win === 'scissors' && lose === 'paper' && <PaperPeople />}{win === 'paper' && lose === 'stone' && <Wrap />}</g></g>
             <g transform={`translate(${L} ${Y}) scale(${S})`}><g className="winner-at"><g className="winner"><Win /></g></g></g>
             {win === 'water' && <g className="bubbles" transform={`translate(${R} ${Y + 8}) scale(${S})`}>{[0, 1, 2, 3, 4].map((i) => <circle key={i} className="bubble-dot" style={{ '--i': i }} cx={(i - 2) * 9} cy="0" r={3 + (i % 3)} />)}</g>}
           </>
