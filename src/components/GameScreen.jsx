@@ -99,9 +99,35 @@ export default function GameScreen({ game, onBack }) {
 
   const revealKey = reveal ? { ...reveal, key: view.seals.length } : null;
   const camShown = mode === 'show' && cam.allowed && cam.status !== 'denied' && cam.status !== 'failed' && cam.status !== 'lost';
+  const prompt = mode === 'show' && !camShown ? 'cam' : mode === 'say' && !voice.ready ? 'voice' : null;
+  const slim = (mode === 'show' && camShown) || (mode === 'say' && voice.ready);
+  const up = !!revealKey && round?.phase === 'result';
+  const count = round?.countdown ?? null;
+  const countEl = stage === 'round' && count !== null && (
+    <span className={`count ${count === 'show' ? 'is-show' : ''}`} key={count} aria-hidden="true">
+      {count === 'show' ? (mode === 'say' ? 'Say it!' : 'Show!') : count}
+    </span>
+  );
+
+  // a match starts: on a narrow screen, bring the game to the top, so the score, the scene and the
+  // buttons are on one screen
+  const top = useRef(null);
+  const matchStart = stage === 'round' && view.seals.length === 0;
+  useEffect(() => {
+    if (!matchStart || window.innerWidth > 900) return undefined;
+    const go = (behavior) => {
+      if (!top.current) return;
+      const y = top.current.getBoundingClientRect().top + window.scrollY - 4;
+      if (Math.abs(window.scrollY - y) > 8) window.scrollTo({ top: y, behavior });
+    };
+    // after the new layout; and once more, as Safari may move the page when the buttons change
+    const f = requestAnimationFrame(() => go(reduced ? 'auto' : 'smooth'));
+    const t = setTimeout(() => { if (top.current && top.current.getBoundingClientRect().top < -8) go('auto'); }, 700);
+    return () => { cancelAnimationFrame(f); clearTimeout(t); };
+  }, [matchStart, reduced]);
 
   return (
-    <section className={`game game--${game}`} aria-labelledby="game-title">
+    <section className={`game game--${game} ${slim ? 'is-slim' : ''}`} aria-labelledby="game-title" ref={top}>
       <div className="game-bar">
         <button type="button" className="btn btn--sm btn--ghost" onClick={onBack}><Icon name="back" />All games</button>
         <h1 id="game-title" className="game-title">{cat.title}</h1>
@@ -115,7 +141,7 @@ export default function GameScreen({ game, onBack }) {
         <div className="arena-col">
           <div className={`arena arena--${game}`}>
             {game === 'cricket' ? <Stadium reveal={revealKey} flash={view.seals.length} /> : <SignScene game={game} reveal={revealKey} />}
-            <Players game={game} round={round} reveal={revealKey} />
+            <Players game={game} round={round} reveal={revealKey} camera={camShown} />
             {view.banner && (
               <div className="toss-banner" aria-hidden="true">
                 <strong>{view.banner.won ? 'You won the toss' : 'The computer won the toss'}</strong>
@@ -125,11 +151,17 @@ export default function GameScreen({ game, onBack }) {
             {stage === 'round' && round && (
               <div className="arena-top">
                 <Envelope hash={round.sealHash} open={round.phase === 'result' && !!reveal} label={reveal ? cat.label(reveal.comp) : ''} />
-                {round.countdown !== null && round.countdown !== undefined && (
-                  <span className={`count ${round.countdown === 'show' ? 'is-show' : ''}`} key={round.countdown} aria-hidden="true">
-                    {round.countdown === 'show' ? (mode === 'say' ? 'Say it!' : 'Show!') : round.countdown}
-                  </span>
-                )}
+                {!camShown && countEl}
+              </div>
+            )}
+            {/* the camera takes the place of your drawn hand; the count is over it */}
+            {camShown && (
+              <div className="arena-cam">
+                <CameraWindow cam={cam} label={setup.active || up ? null : seen?.label} sure={seen?.sure} reading={reading} onOff={camOff}>
+                  <HandSetup setup={setup} />
+                  {countEl}
+                  {up && <span className="cam-you" aria-hidden="true">You <strong>{cat.label(revealKey.you)}</strong></span>}
+                </CameraWindow>
               </div>
             )}
           </div>
@@ -152,8 +184,8 @@ export default function GameScreen({ game, onBack }) {
               <h2 className="card-title">The toss: odd or even?</h2>
               <p className="step-note">Then both show 1 to 10. The sum decides who wins the toss.</p>
               <div className="step-btns">
-                <button type="button" className="btn btn--primary" onClick={() => actions.call('odd')} autoFocus>Odd <kbd>O</kbd></button>
-                <button type="button" className="btn btn--line" onClick={() => actions.call('even')}>Even <kbd>E</kbd></button>
+                <button type="button" className="btn btn--primary" onClick={() => actions.call('odd')} autoFocus>Odd <kbd aria-hidden="true">O</kbd></button>
+                <button type="button" className="btn btn--line" onClick={() => actions.call('even')}>Even <kbd aria-hidden="true">E</kbd></button>
               </div>
             </div>
           )}
@@ -161,20 +193,20 @@ export default function GameScreen({ game, onBack }) {
             <div className="card step">
               <h2 className="card-title">You won the toss. Bat or bowl?</h2>
               <div className="step-btns">
-                <button type="button" className="btn btn--primary" onClick={() => actions.choose('bat')} autoFocus>Bat first <kbd>B</kbd></button>
-                <button type="button" className="btn btn--line" onClick={() => actions.choose('bowl')}>Bowl first <kbd>F</kbd></button>
+                <button type="button" className="btn btn--primary" onClick={() => actions.choose('bat')} autoFocus>Bat first <kbd aria-hidden="true">B</kbd></button>
+                <button type="button" className="btn btn--line" onClick={() => actions.choose('bowl')}>Bowl first <kbd aria-hidden="true">F</kbd></button>
               </div>
             </div>
           )}
 
-          {stage === 'round' && (
+          {(stage === 'round' || prompt) && stage !== 'over' && (
             <div className="card input">
-              {mode === 'show' && !camShown && <CameraPrompt status={cam.status} onAllow={cam.allow} />}
-              {mode === 'show' && camShown && <CameraWindow cam={cam} label={setup.active ? null : seen?.label} sure={seen?.sure} reading={reading} onOff={camOff}><HandSetup setup={setup} /></CameraWindow>}
-              {mode === 'say' && !voice.ready && <VoicePrompt voice={voice} game={game} lang={lang} setLang={setLang} />}
               {mode === 'say' && voice.ready && <ListenView voice={voice} game={game} reading={reading} onMove={onSay} onUnsure={askAgain} lang={lang} />}
-              <TapPad game={game} enabled={inRound} onMove={tap} picked={round?.phase === 'result' ? reveal?.you : null} />
-              <p className="input-note">{inRound ? (round.kind === 'toss' ? 'Toss: show any number from 1 to 10.' : round.kind === 'ball' ? (rules.innings.at(-1).batter === 0 ? 'You bat: your number is your runs, unless the computer shows the same.' : 'You bowl: show the same number as the computer to get it out.') : 'Your sign.') : round?.phase === 'result' ? 'Next round in a moment.' : 'The computer is sealing its move…'}</p>
+              {stage === 'round' && <TapPad game={game} enabled={inRound} onMove={tap} slim={slim} picked={round?.phase === 'result' ? reveal?.you : null} />}
+              {/* the buttons first: they always work; the camera's or the microphone's start below them */}
+              {prompt === 'cam' && <CameraPrompt status={cam.status} onAllow={cam.allow} />}
+              {prompt === 'voice' && <VoicePrompt voice={voice} game={game} lang={lang} setLang={setLang} />}
+              {stage === 'round' && <p className="input-note">{inRound ? (round.kind === 'toss' ? 'Toss: show any number from 1 to 10.' : round.kind === 'ball' ? (rules.innings.at(-1).batter === 0 ? 'You bat: your number is your runs, unless the computer shows the same.' : 'You bowl: show the same number as the computer to get it out.') : 'Your sign.') : round?.phase === 'result' ? 'Next round in a moment.' : 'The computer is sealing its move…'}</p>}
             </div>
           )}
 

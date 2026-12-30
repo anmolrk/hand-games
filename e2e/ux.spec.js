@@ -174,3 +174,54 @@ test('part 2: Skip starts the game at once', async ({ page }) => {
   await expect(page.locator('.setup')).toHaveCount(0);
   await expect(page.locator('.count')).toBeVisible({ timeout: 2000 });
 });
+
+for (const [w, h] of [[390, 664], [360, 640]]) {
+  test(`part 3: a phone at ${w}x${h}: score, scene and buttons on one screen, no scrolling`, async ({ browser, browserName }) => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: browserName !== 'webkit' ? true : undefined, reducedMotion: 'reduce' });
+    const page = await ctx.newPage();
+    await fakeDevices(page);
+    await openCricket(page);
+    await page.getByRole('button', { name: /^Odd/ }).click();
+    await page.locator('.pad-btn:not([disabled])').first().waitFor();
+    const fits = () => page.evaluate(() => {
+      const box = (s) => document.querySelector(s).getBoundingClientRect();
+      const [board, arena, pad] = ['.board', '.arena', '.pad'].map(box);
+      return { boardTop: board.top, boardOneLine: board.height < 60, arenaBottom: arena.bottom, padBottom: pad.bottom, H: innerHeight, sideways: document.documentElement.scrollWidth > innerWidth };
+    });
+    // it scrolled there by itself
+    await expect.poll(async () => (await fits()).boardTop).toBeGreaterThanOrEqual(0);
+    let f = await fits();
+    expect(f.boardOneLine).toBe(true);
+    expect(f.padBottom).toBeLessThanOrEqual(f.H);
+    expect(f.sideways).toBe(false);
+    // no keyboard letters on a touch screen
+    expect(await page.locator('.game kbd:visible').count()).toBe(0);
+    // with the camera on: the picture is in the scene, the buttons one slim row
+    await mode(page, 'Show');
+    await startCam(page);
+    await expect(page.locator('.arena .cam-window')).toBeVisible();
+    await expect(page.locator('.player--you')).toBeHidden();
+    await expect(page.locator('.pad--slim')).toBeVisible();
+    const rows = await page.evaluate(() => new Set([...document.querySelectorAll('.pad-btn')].map((b) => Math.round(b.getBoundingClientRect().top))).size);
+    expect(rows).toBe(1);
+    f = await fits();
+    expect(f.padBottom).toBeLessThanOrEqual(f.H);
+    expect(f.boardTop).toBeGreaterThanOrEqual(0);
+    // the count is over the camera picture
+    await expect(page.locator('.arena-cam .count')).toBeVisible({ timeout: 5000 });
+    await ctx.close();
+  });
+}
+
+test('part 3: on a computer the camera picture is in the scene, beside the computer\'s hand', async ({ page }) => {
+  await fakeDevices(page);
+  await openCricket(page);
+  await expect(page.locator('.game kbd:visible')).not.toHaveCount(0); // a computer shows the keys
+  await mode(page, 'Show');
+  await page.getByRole('button', { name: /^Odd/ }).click();
+  await startCam(page);
+  const [cam, cpu, arena] = await Promise.all(['.arena-cam', '.player--cpu', '.arena'].map((s) => page.locator(s).boundingBox()));
+  expect(cam.x).toBeGreaterThanOrEqual(arena.x);
+  expect(cam.y + cam.height).toBeLessThanOrEqual(arena.y + arena.height + 1);
+  expect(cam.x + cam.width).toBeLessThan(cpu.x);
+});
