@@ -59,7 +59,7 @@ export function tossBanner(rules) {
   return { won, youBat, text: `${who} to ${choice}. ${youBat ? 'You bat' : 'The computer bats'} first.` };
 }
 
-export function useMatch(game, { mode, slow }) {
+export function useMatch(game, { mode, slow, inputReady = true, waitText = '' }) {
   const cat = CATALOG[game];
   const [view, setView] = useState(() => emptyView(game));
   const v = useRef(view);
@@ -72,6 +72,13 @@ export function useMatch(game, { mode, slow }) {
   const inputs = useRef({ show: 0, say: 0, tap: 0 });
   const yours = useRef({ bat: [], bowl: [], signs: [] });
   modeRef.current = mode;
+  // no countdown before the camera or the microphone is ready
+  const readyRef = useRef(inputReady);
+  readyRef.current = inputReady;
+  const waitRef = useRef(waitText);
+  waitRef.current = waitText;
+  const waitingCount = useRef(null); // the round (token) whose countdown waits for the input
+  const counting = useRef(false);
 
   const set = useCallback((patch) => {
     v.current = { ...v.current, ...(typeof patch === 'function' ? patch(v.current) : patch) };
@@ -91,14 +98,31 @@ export function useMatch(game, { mode, slow }) {
 
   // "3, 2, 1, show" for the camera and the voice; the gate is already open, so a tap always works
   const countdown = useCallback((my) => {
+    if (modeRef.current === 'tap') return;
+    if (!readyRef.current) {
+      waitingCount.current = my;
+      if (waitRef.current) set({ message: waitRef.current });
+      return;
+    }
+    waitingCount.current = null;
+    counting.current = true;
     const steps = [3, 2, 1, 'show'];
     steps.forEach((c, i) => later(i * (slow ? BEAT * 0.6 : BEAT), () => {
-      if (token.current !== my || !gate.current.open) return;
+      if (token.current !== my || !gate.current.open) { counting.current = false; return; }
       play(c === 'show' ? 'show' : 'tick');
       setRound({ countdown: c, reading: c === 'show', ask: c === 3 ? null : v.current.round?.ask });
-      if (c === 'show') set({ message: modeRef.current === 'say' ? 'Say it now.' : 'Show your hand now.' });
+      if (c === 'show') { counting.current = false; set({ message: modeRef.current === 'say' ? 'Say it now.' : 'Show your hand now.' }); }
     }));
   }, [later, set, slow]);
+
+  // the input became ready, or the mode changed while a round waits for your move: count now
+  useEffect(() => {
+    const my = token.current;
+    if (!gate.current.open || counting.current || v.current.round?.reading) return;
+    if (mode === 'tap') { waitingCount.current = null; return; }
+    if (inputReady) countdown(my);
+    else { waitingCount.current = my; set({ message: waitText }); }
+  }, [inputReady, mode, countdown, set, waitText]);
 
   const finish = useCallback((rules) => {
     const youWon = game === 'cricket' ? rules.result.winner === 0 : rules.winner === 0;

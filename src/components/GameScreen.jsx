@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMatch } from '../game/useMatch.js';
 import { CATALOG } from '../game/catalog.js';
 import { FIRST_TO } from '../rules/threeSign.js';
 import { isMuted, onMuted, setMuted } from '../audio/sound.js';
 import { speechSupported } from '../input/listen.js';
 import { cameraSupported } from '../input/handTracker.js';
+import { useCamera, useLooks } from '../input/useCamera.js';
+import { createLiveReader, createShowReader, SAY_WHY } from '../input/showReader.js';
 import { useReducedMotion } from '../useReducedMotion.js';
 import ModeSwitch from './ModeSwitch.jsx';
 import TapPad from './TapPad.jsx';
@@ -15,12 +17,27 @@ import SignScene from './SignScene.jsx';
 import { CricketBoard, SignBoard } from './Scoreboard.jsx';
 import Expected from './Expected.jsx';
 import MatchEnd from './MatchEnd.jsx';
-import CameraView from './CameraView.jsx';
-import ListenView from './ListenView.jsx';
+import { CameraPrompt, CameraWindow } from './CameraView.jsx';
+import ListenView, { VoicePrompt, useVoice } from './ListenView.jsx';
 import SignGuide from './SignGuide.jsx';
 import Icon from './Icon.jsx';
 
 const OWN_KEYS = 'input, select, textarea, [contenteditable]';
+
+// while a round waits for the camera or the microphone, the line under the picture says why
+// (not allowed / could not start: the camera's or the microphone's own line says it, once)
+const WAIT_CAM = {
+  off: 'Tap "Play with my hand" to start the camera, or tap a number.',
+  loading: 'Loading the hand model. The count starts when it is ready.',
+  starting: 'Starting the camera. The count starts when it is ready.',
+  warming: 'Getting ready. The count starts in a moment.',
+  lost: 'The camera stopped. Start it again, or tap a number.',
+};
+const WAIT_VOICE = {
+  off: 'Tap "Play with my voice" to start, or tap a number.',
+  asking: 'Waiting for the microphone. The count starts when it is ready.',
+  lost: 'The microphone stopped. Start it again, or tap a number.',
+};
 
 export default function GameScreen({ game, onBack }) {
   const cat = CATALOG[game];
@@ -28,18 +45,40 @@ export default function GameScreen({ game, onBack }) {
   const [mode, setMode] = useState('tap');
   const [lang, setLang] = useState('en');
   const [muted, setMutedState] = useState(isMuted);
-  const { view, actions, gateOpen } = useMatch(game, { mode, slow: reduced });
+  const cam = useCamera();
+  const voice = useVoice();
+  const inputReady = mode === 'show' ? cam.ready : mode === 'say' ? voice.ready : true;
+  const waitText = mode === 'show' ? WAIT_CAM[cam.status] ?? '' : mode === 'say' ? WAIT_VOICE[voice.status] ?? '' : '';
+  const { view, actions, gateOpen } = useMatch(game, { mode, slow: reduced, inputReady, waitText });
   const { stage, round, reveal, rules } = view;
   const canSay = speechSupported();
   const canShow = cameraSupported();
   const inRound = stage === 'round' && round && round.phase === 'ready' && !!round.sealHash;
+  const reading = !!round?.reading && inRound;
 
   useEffect(() => onMuted(setMutedState), []);
 
   const tap = useCallback((m) => actions.offer(m, 'tap'), [actions]);
-  const onShow = useCallback((m) => actions.offer(m, 'show'), [actions]);
   const onSay = useCallback((m) => actions.offer(m, 'say'), [actions]);
   const askAgain = useCallback((why) => actions.askAgain(why), [actions]);
+
+  // the camera: a hand is expected only while it reads
+  cam.want.current = mode === 'show' && reading;
+  const show = useRef(createShowReader(game));
+  const liveRead = useRef(createLiveReader(game));
+  const [seen, setSeen] = useState(null);
+  const readingRef = useRef(false);
+  useEffect(() => { readingRef.current = reading; if (reading) show.current.start(); }, [reading]);
+  useLooks(cam, (look) => {
+    const now = liveRead.current.push(look);
+    const next = now.value != null ? { label: cat.label(now.value), sure: now.sure } : look.hand ? { label: '?', sure: null } : null;
+    setSeen((old) => (old?.label === next?.label && old?.sure === next?.sure ? old : next));
+    if (mode !== 'show' || !readingRef.current) return;
+    const r = show.current.push(look);
+    if (r.move != null) { readingRef.current = false; actions.offer(r.move, 'show'); }
+    else if (r.giveUp) { readingRef.current = false; askAgain(SAY_WHY[r.giveUp]); }
+  });
+  const camOff = useCallback(() => { cam.off(); setMode('tap'); }, [cam]);
 
   // keys: 1 to 9 and 0 in cricket, S W G, 1 2 3; O / E for the toss call, B / F for bat or field
   useEffect(() => {
@@ -55,8 +94,8 @@ export default function GameScreen({ game, onBack }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [actions, cat, gateOpen, stage]);
 
-  const wantInput = stage === 'round';
   const revealKey = reveal ? { ...reveal, key: view.seals.length } : null;
+  const camShown = mode === 'show' && cam.allowed && cam.status !== 'denied' && cam.status !== 'failed' && cam.status !== 'lost';
 
   return (
     <section className={`game game--${game}`} aria-labelledby="game-title">
@@ -127,8 +166,10 @@ export default function GameScreen({ game, onBack }) {
 
           {stage === 'round' && (
             <div className="card input">
-              {mode === 'show' && <CameraView game={game} wanted={wantInput} reading={!!round?.reading && inRound} onMove={onShow} onUnsure={askAgain} onOff={() => setMode('tap')} />}
-              {mode === 'say' && <ListenView game={game} wanted={wantInput} reading={!!round?.reading && inRound} onMove={onSay} onUnsure={askAgain} lang={lang} setLang={setLang} />}
+              {mode === 'show' && !camShown && <CameraPrompt status={cam.status} onAllow={cam.allow} />}
+              {mode === 'show' && camShown && <CameraWindow cam={cam} label={seen?.label} sure={seen?.sure} reading={reading} onOff={camOff} />}
+              {mode === 'say' && !voice.ready && <VoicePrompt voice={voice} game={game} lang={lang} setLang={setLang} />}
+              {mode === 'say' && voice.ready && <ListenView voice={voice} game={game} reading={reading} onMove={onSay} onUnsure={askAgain} lang={lang} />}
               <TapPad game={game} enabled={inRound} onMove={tap} picked={round?.phase === 'result' ? reveal?.you : null} />
               <p className="input-note">{inRound ? (round.kind === 'toss' ? 'Toss: show any number from 1 to 10.' : round.kind === 'ball' ? (rules.innings.at(-1).batter === 0 ? 'You bat: your number is your runs, unless the computer shows the same.' : 'You bowl: show the same number as the computer to get it out.') : 'Your sign.') : round?.phase === 'result' ? 'Next round in a moment.' : 'The computer is sealing its move…'}</p>
             </div>

@@ -25,7 +25,7 @@ export async function speechWhere(lang = 'en') {
  * Resolves with the last result when the browser stops, or null on error.
  * Returns { done: Promise, stop() }.
  */
-export function listenOnce({ game, lang = 'en', onDevice = false, onHeard = () => {}, maxMs = 6000 }) {
+export function listenOnce({ game, lang = 'en', onDevice = false, onHeard = () => {}, maxMs = 6000, parse = null }) {
   const R = Recognition();
   const rec = new R();
   rec.lang = LANGS[lang];
@@ -39,7 +39,7 @@ export function listenOnce({ game, lang = 'en', onDevice = false, onHeard = () =
     rec.onresult = (e) => {
       const result = e.results[e.results.length - 1];
       const texts = Array.from(result, (alt) => alt.transcript);
-      last = { ...parseAlternatives(texts, game, lang), final: result.isFinal };
+      last = { ...(parse ? parse(texts) : parseAlternatives(texts, game, lang)), final: result.isFinal };
       onHeard(last);
       if (result.isFinal) rec.stop();
     };
@@ -53,4 +53,19 @@ export function listenOnce({ game, lang = 'en', onDevice = false, onHeard = () =
     return { done: Promise.resolve(null), stop() {} };
   }
   return { done, stop: () => { try { rec.abort(); } catch { /* already stopped */ } } };
+}
+
+/**
+ * Ask for the microphone once, after the tap on "Play with my voice", so the browser's question
+ * comes before any countdown. Resolves 'ready', 'denied' or 'failed'.
+ */
+export async function askMicrophone() {
+  if (!navigator.mediaDevices?.getUserMedia) return 'ready'; // the recognition asks by itself
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+    s.getTracks().forEach((t) => t.stop());
+    return 'ready';
+  } catch (err) {
+    return err?.name === 'NotAllowedError' || err?.name === 'SecurityError' ? 'denied' : 'failed';
+  }
 }

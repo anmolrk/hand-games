@@ -8,7 +8,7 @@ import { nearestHand } from '../input/fingers.js';
 import { makePlan, toFrame, readFrame, frameChances, verdict, summarize, MAX_FRAMES, HAND_TEST_VERSION } from '../input/handTest.js';
 import { voteFor } from '../input/handModel.js';
 import Hand, { shapeOf } from './Hand.jsx';
-import { draw } from './CameraView.jsx';
+import { draw } from '../input/useCamera.js';
 
 const READY_MS = 2000;
 const GIVE_UP_MS = 4000;
@@ -75,7 +75,6 @@ export default function HandTest() {
     if (status !== 'on') return undefined;
     let stop = false;
     let timer = null;
-    const ctx = canvas.current.getContext('2d');
     const css = getComputedStyle(document.documentElement);
     const line = css.getPropertyValue('--hand-line').trim() || '#fff';
     const dot = css.getPropertyValue('--hand-dot').trim() || '#fdb827';
@@ -90,7 +89,7 @@ export default function HandTest() {
         const frame = hand ? toFrame(hand) : null;
         const value = frame ? readFrame(frame) : null;
         setNow(hand ? value : undefined);
-        draw(ctx, canvas.current, v, hands, hand, line, dot);
+        draw(canvas.current, v, hands, hand, line, dot);
         const s = st.current;
         if (s.phase === 'reading') {
           if (frame && s.frames.length < MAX_FRAMES) s.frames.push(frame);
