@@ -260,10 +260,9 @@ test('part 4: hands free with the camera: the toss call, bat or bowl, every ball
   await expect(page.getByRole('button', { name: /^Even/ })).toContainText('2 fingers');
   await page.waitForTimeout(600); // a sign must be new: not held from before the choice appeared
   await showSign(page, 1);
-  await expect(page.locator('.status')).toHaveText('You called odd.', { timeout: 8000 });
-  // the toss ball: show 1 (sum with the computer decides)
-  await expect(page.locator('.count.is-show')).toBeVisible({ timeout: 10000 });
-  await expect(page.locator('.status')).toHaveText(/You showed 1/, { timeout: 10000 });
+  // odd, then the toss ball read from the same 1 (the sum with the computer decides)
+  await expect(page.locator('.status')).toHaveText(/You showed 1/, { timeout: 15000 });
+  expect(await page.evaluate(() => window.__trace.filter((t) => t.startsWith('move:')).length)).toBe(1);
   // if we won the toss: the 1 still held does not choose; hand away, then 2 fingers is bowl
   const chose = await page.getByRole('heading', { name: /Bat or bowl/ }).waitFor({ timeout: 4000 }).then(() => true, () => false);
   if (chose) {
@@ -283,7 +282,7 @@ test('part 4: hands free with the camera: the toss call, bat or bowl, every ball
       again.waitFor({ timeout: 15000 }).then(() => 'over'),
     ]).catch(() => 'none');
     if (next !== 'show') continue;
-    await showSign(page, [3, 7, 1, 9, 4, 10, 2, 8, 6, 5][i % 10]);
+    await showSign(page, [3, 7, 1, 9, 10, 2, 8, 6, 5][Math.floor(Math.random() * 9)]); // random: a cycle would be learned
     await page.locator('.count.is-show').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
   }
   await expect(again).toBeVisible({ timeout: 20000 });
@@ -424,7 +423,7 @@ test('part 5: from the toss to "Play again" without the mouse; Esc asks first; ?
       page.getByRole('button', { name: /^Bat first/ }).waitFor({ timeout: 15000 }).then(() => 'choose'),
     ]);
     if (state === 'over') break;
-    await page.keyboard.press(state === 'choose' ? '1' : String((i * 3) % 10));
+    await page.keyboard.press(state === 'choose' ? '1' : String(Math.floor(Math.random() * 10))); // random: a cycle would be learned
     await page.waitForTimeout(120);
     // Esc in the middle asks first; Stay keeps the match
     if (i === 3) {
@@ -458,4 +457,89 @@ test('part 5: typing in a field never triggers the keys', async ({ page }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: /odd or even/ })).toBeVisible();
   await expect(page.locator('#field')).toHaveValue('1mc?');
+});
+
+test('part 6: rhythm: "3, 2, 1, show" for the toss and the first two balls, then "ready, show"', async ({ page }) => {
+  test.setTimeout(240000);
+  await fakeDevices(page);
+  await openCricket(page);
+  await mode(page, 'Show');
+  await startCam(page);
+  // the counts seen, in order, with their time
+  await page.evaluate(() => {
+    window.__counts = [];
+    let last = null;
+    setInterval(() => {
+      const c = document.querySelector('.count')?.textContent ?? null;
+      if (c !== last && c) window.__counts.push({ c, at: performance.now() });
+      last = c;
+    }, 15);
+  });
+  let runs = [];
+  for (let match = 0; match < 4 && runs.length < 4; match++) {
+    await page.evaluate(() => { window.__counts = []; });
+    await page.waitForTimeout(700);
+    await page.keyboard.press('1'); // odd
+    for (let i = 0; i < 12; i++) {
+      if ((await turn(page)) === 'over') break;
+      await setHands(page);
+      await page.locator('.count.is-show').waitFor({ timeout: 10000 });
+      await showSign(page, [7, 6, 8, 3, 9, 2, 1, 10][Math.floor(Math.random() * 8)]);
+      await page.locator('.count.is-show').waitFor({ state: 'detached', timeout: 10000 });
+    }
+    const counts = await page.evaluate(() => window.__counts.map((x) => x.c));
+    runs = [];
+    let cur = [];
+    for (const c of counts) { cur.push(c); if (c === 'Show!') { runs.push(cur); cur = []; } }
+    if (runs.length < 4) { await page.getByRole('button', { name: /Play again/ }).click(); await setHands(page); }
+  }
+  expect(runs[0]).toEqual(['3', '2', '1', 'Show!']); // the toss
+  expect(runs[1]).toEqual(['3', '2', '1', 'Show!']); // ball 1
+  expect(runs[2]).toEqual(['3', '2', '1', 'Show!']); // ball 2
+  for (const r of runs.slice(3)) expect(r).toEqual(['Ready', 'Show!']); // every later ball
+  // "ready, show": two beats, about 0.9 s
+  const at = await page.evaluate(() => window.__counts);
+  const iReady = at.findIndex((x) => x.c === 'Ready');
+  expect(at[iReady + 1].at - at[iReady].at).toBeGreaterThan(350);
+  expect(at[iReady + 1].at - at[iReady].at).toBeLessThan(700);
+});
+
+test('part 6: a result stays about 1.1 s, an out longer; any key or tap skips it', async ({ page }) => {
+  await fakeDevices(page);
+  await openCricket(page);
+  await page.keyboard.press('Enter');
+  await turn(page);
+  await page.keyboard.press('5');
+  // the time from each move to the next round's seal: the result's pause (and the computer's quick think)
+  const gaps = () => page.evaluate(() => {
+    const t = window.__trace; const at = window.__traceAt; const out = [];
+    for (let i = 0; i < t.length; i++) if (t[i].startsWith('move:')) { const j = t.findIndex((x, k) => k > i && x.startsWith('sealed:')); if (j > 0) out.push(Math.round(at[j] - at[i])); }
+    return out;
+  });
+  const statuses = [];
+  for (let i = 0; i < 8; i++) {
+    if ((await turn(page)) === 'over') break;
+    await page.keyboard.press(String((i % 9) + 1));
+    await page.locator('.pad-btn.is-picked').waitFor();
+    statuses.push(await page.locator('.status').textContent());
+    await page.locator('.pad-btn.is-picked').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+  }
+  const g = (await gaps()).slice(1, 1 + statuses.length); // skip the toss
+  statuses.forEach((st, i) => {
+    if (g[i] === undefined) return;
+    if (/Out!/.test(st)) expect(g[i]).toBeGreaterThan(2000);
+    else if (!/innings|target|win/i.test(st)) { expect(g[i]).toBeGreaterThan(1000); expect(g[i]).toBeLessThan(1500); }
+  });
+  // any key (not a move) or a tap: the next ball comes at once
+  for (const how of ['key', 'tap']) {
+    if ((await turn(page)) === 'over') break;
+    await page.keyboard.press('3');
+    await page.locator('.pad-btn.is-picked').waitFor();
+    const n = (await gaps()).length;
+    if (how === 'key') await page.keyboard.press('x');
+    else await page.locator('.arena').click({ position: { x: 20, y: 20 } });
+    // the next ball comes at once (or the match is over, and its end shows)
+    await expect.poll(async () => (await gaps()).length > n || (await page.getByRole('button', { name: /Play again/ }).isVisible()), { timeout: 5000 }).toBe(true);
+    if ((await gaps()).length > n) expect((await gaps()).at(-1)).toBeLessThan(700);
+  }
 });

@@ -59,7 +59,7 @@ export default function GameScreen({ game, onBack }) {
   const setup = useHandSetup(cam, mode === 'show');
   const inputReady = mode === 'show' ? cam.ready && setup.done : mode === 'say' ? voice.ready : true;
   const waitText = mode === 'show' ? (setup.active ? `${setup.text} Or skip.` : WAIT_CAM[cam.status] ?? '') : mode === 'say' ? WAIT_VOICE[voice.status] ?? '' : '';
-  const { view, actions, gateOpen } = useMatch(game, { mode, slow: reduced, inputReady, waitText });
+  const { view, actions, gateOpen } = useMatch(game, { mode, inputReady, waitText });
   const { stage, round, reveal, rules } = view;
   const canSay = speechSupported();
   const canShow = cameraSupported();
@@ -138,6 +138,10 @@ export default function GameScreen({ game, onBack }) {
     const onKey = (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.(OWN_KEYS)) return;
       if (document.querySelector('dialog[open]')) return; // the dialog has the keys
+      // any key cuts a result short (a number then also counts for the next ball, below)
+      if (!cat.keys[/^Numpad\d$/.test(e.code) ? e.code.slice(6) : e.key.toLowerCase()] && !['Shift', 'Tab', 'CapsLock'].includes(e.key) && actions.skip()) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); return; }
+      }
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       if (k === '?') { e.preventDefault(); setKeysOpen(true); return; }
       if (k === 'Escape') { e.preventDefault(); back(); return; }
@@ -169,6 +173,8 @@ export default function GameScreen({ game, onBack }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [actions, back, canSay, canShow, cat, gateOpen, stage, choiceStage, pickChoice, press]);
 
+  // a tap anywhere in the game cuts a result short (the buttons still do their own thing)
+  const onTapSkip = useCallback((e) => { if (!e.target.closest?.('dialog')) actions.skip(); }, [actions]);
   const closeKeys = useCallback(() => setKeysOpen(false), []);
   const stay = useCallback(() => setLeaving(false), []);
   const revealKey = reveal ? { ...reveal, key: view.seals.length } : null;
@@ -179,7 +185,7 @@ export default function GameScreen({ game, onBack }) {
   const count = round?.countdown ?? null;
   const countEl = stage === 'round' && count !== null && (
     <span className={`count ${count === 'show' ? 'is-show' : ''}`} key={count} aria-hidden="true">
-      {count === 'show' ? (mode === 'say' ? 'Say it!' : 'Show!') : count}
+      {count === 'show' ? (mode === 'say' ? 'Say it!' : 'Show!') : count === 'ready' ? 'Ready' : count}
     </span>
   );
 
@@ -201,7 +207,7 @@ export default function GameScreen({ game, onBack }) {
   }, [matchStart, reduced]);
 
   return (
-    <section className={`game game--${game} ${slim ? 'is-slim' : ''}`} aria-labelledby="game-title" ref={top}>
+    <section className={`game game--${game} ${slim ? 'is-slim' : ''}`} aria-labelledby="game-title" ref={top} onPointerDown={onTapSkip}>
       <div className="game-bar">
         <button type="button" className="btn btn--sm btn--ghost" onClick={back}><Icon name="back" />All games</button>
         <h1 id="game-title" className="game-title">{cat.title}</h1>
