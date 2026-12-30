@@ -46,7 +46,9 @@ Needs Node 20.19 or newer. The only runtime dependencies are React, React DOM an
 
 The camera and the microphone need https or localhost. On a phone, test them on the live site: a phone on the same network reaches the dev server (`npm run dev -- --host`) only over http, so the camera stays off there. Tap works everywhere.
 
-Add `?debug` to the address for a "Copy hand points" button while the camera is on (the 21 points as JSON, for tuning).
+Add `?debug` to a game's address for a "Copy hand points" button while the camera is on (the 21 points as JSON).
+
+**Hand test** (dev server only): open `http://localhost:5173/?debug`. It asks for every number from 1 to 10, three times with each hand, reads each one the way the game does, and counts right, wrong and not sure. "Save hand points" downloads the 21 points of every look as a JSON file (no pictures). Put the file in [test/fixtures/hands/](test/fixtures/hands/) and `npm test` replays it: any wrong number fails the test.
 
 ### Theme and embedding
 
@@ -62,7 +64,7 @@ https://hand-games.anmolraj.workers.dev/#theme=dark&bg=ocean&embed=1
 
 ## How it works
 
-**The hand.** MediaPipe's hand landmarker finds 21 points on each hand ([src/input/handEngine.js](src/input/handEngine.js)). It runs in a worker when the browser allows it, about 15 times a second, and its files are served from this site ([public/mediapipe/](public/mediapipe/)), not from a CDN. No picture leaves the device. [src/input/fingers.js](src/input/fingers.js) measures the bend of every joint on the 3D world points: a finger is out when its joints are nearly straight, and folded when they bend a lot. Anything in between is "not sure". The thumb has three measures that must all agree: its own bend, its distance from the index finger, and its distance from the palm's centre. A sign counts only after it stays the same and the hand stays still for several looks in a row ([src/input/steady.js](src/input/steady.js)).
+**The hand.** MediaPipe's hand landmarker finds 21 points on each hand ([src/input/handEngine.js](src/input/handEngine.js)). It runs in a worker when the browser allows it, about 15 times a second, and its files are served from this site ([public/mediapipe/](public/mediapipe/)), not from a CDN. No picture leaves the device. [src/input/fingers.js](src/input/fingers.js) measures the bend of every joint on the 3D world points: a finger is out when its joints are nearly straight, and folded when they bend a lot. Anything in between is "not sure". The thumb has three measures: its own bend, its distance from the index finger, and its distance from the palm's centre. Out needs all three. With all four fingers out (5 or 4) the rule is different: the thumb counts as folded only when it is clearly bent or lies across the palm. Straight but close to the index finger, it is "not sure", and the game asks you to spread or fold it, because a loosely open hand often looks like that. A sign counts only after it stays the same and the hand stays still for several looks in a row ([src/input/steady.js](src/input/steady.js)).
 
 **The voice.** The Web Speech API listens once per round ([src/input/listen.js](src/input/listen.js)), on the device when the browser offers that. [src/input/speech.js](src/input/speech.js) knows the numbers and signs in English and Hindi, with the usual mishearings ("for" for four, "to" for two, "saanp" and "sanp"). Two different moves, or none, ask again.
 
@@ -111,7 +113,7 @@ Cricket, one open innings, average runs:
 - `npm test`: rules, records, seals, readers and the strategy, the round machine, finger reading on a simulated hand with noise, speech parsing, and the move gate.
 - `npm run test:e2e`: full matches by mouse and by keyboard, memory and "Forget me", that the seal comes before your move, themes and embed, 360px, that the camera stays off until the tap, and the page inside an iframe with the portfolio Lab's sandbox. Fails on any console error.
 
-Not tested automatically: real hands in front of a real camera, and real speech.
+Real hands are tested only through the files in test/fixtures/hands/ (from the hand test). Real speech is not tested automatically.
 
 ## From Python to the browser
 

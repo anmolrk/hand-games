@@ -12,3 +12,13 @@ export function seeded(seed = 1) {
 }
 
 export const pick = (rng, list) => list[Math.floor(rng() * list.length)];
+
+/** A shuffled copy of a list (Fisher–Yates). */
+export function shuffle(rng, list) {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}

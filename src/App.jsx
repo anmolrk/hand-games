@@ -9,8 +9,11 @@ import { watchTheme } from './theme.js';
 import { GAME_IDS } from './game/catalog.js';
 import { unlock } from './audio/sound.js';
 import Gallery from './components/Gallery.jsx';
+import HandTest from './components/HandTest.jsx';
 
 const GALLERY = import.meta.env.DEV && new URLSearchParams(location.search).has('gallery');
+// the hand test: on the dev server only, at /?debug (with a game, ?debug only adds "Copy hand points")
+const HAND_TEST = import.meta.env.DEV && new URLSearchParams(location.search).has('debug');
 
 // the game in the address (?play=cricket), so Back works; the # stays for the theme
 const gameFromUrl = () => {
@@ -67,8 +70,8 @@ export default function App() {
         </header>
       )}
       <main id="main" tabIndex={-1}>
-        {GALLERY ? <Gallery /> : game ? <GameScreen key={game} game={game} onBack={() => open(null)} /> : <Home onPlay={open} />}
-        <HowItWorks embed={embed} />
+        {GALLERY ? <Gallery /> : HAND_TEST && !game ? <HandTest /> : game ? <GameScreen key={game} game={game} onBack={() => open(null)} /> : <Home onPlay={open} />}
+        {!(HAND_TEST && !game) && <HowItWorks embed={embed} />}
       </main>
       {!embed && <SiteFooter />}
     </div>
