@@ -38,7 +38,7 @@ test('Stone Paper Scissors with the keyboard only', async ({ page, browserName }
   expect(rounds).toBeGreaterThanOrEqual(3);
   await expect(page.getByRole('button', { name: 'Play again' })).toBeFocused();
   // results are announced
-  await expect(page.locator('[role="status"]').first()).toHaveText(/wins/);
+  await expect(page.locator('[role="status"]').first()).toHaveText(/(You win|The computer wins), \d+ to \d+\./);
   errors.check();
 });
 

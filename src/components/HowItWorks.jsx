@@ -15,15 +15,17 @@ export default function HowItWorks({ embed }) {
           <h3>Your hand, as 21 points</h3>
           <p>
             A hand model from MediaPipe runs in your browser and finds 21 points on each hand: the wrist and four
-            joints of every finger. No picture leaves your device. The page then measures the angles of the joints.
-            A finger is out when its joints are nearly straight, and folded when they bend a lot. This works when the
-            hand is tilted or turned.
+            joints of every finger. No picture leaves your device.
           </p>
           <p>
-            The thumb is the hard one. It counts as out only when it is straight, stands clear of the index finger and
-            away from the palm. With all four fingers out (5 or 4), it counts as folded only when it is bent or lies
-            across the palm. Straight but close to the index finger, it is not sure, and the game asks you to spread
-            or fold it. Anything in between is "not sure", and then the game asks again instead of guessing.
+            Then a small trained model reads those points. For each finger it gives the chance that it is out,
+            from how stretched and how curled it is; the thumb has its own model, from where its tip is next to the
+            palm and the other fingers. All its measures are ratios and angles, so a tilted, turned or left hand
+            reads the same. It was trained on photos of real hands.
+          </p>
+          <p>
+            Several looks in a row decide together, so one bad look doesn't start the count again. A move counts
+            when they are at least 70% sure of it. If they aren't, the game asks again instead of guessing.
           </p>
         </article>
         <article className="card how-card">
