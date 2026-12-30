@@ -1,0 +1,281 @@
+// One match against the computer, for any of the three games. The page shows `view` and calls the
+// actions; the rules, the readers, the seals and the round machine do the work.
+//
+// Every round: the computer thinks from FINISHED rounds and seals its move; only then does the gate
+// open for your move (tap at once, or after "3, 2, 1, show" for the camera and the voice); then both
+// open, the seals are checked, the rules score it, and the computer learns your move.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CATALOG } from './catalog.js';
+import { createGate } from './gate.js';
+import { callToss, chooseRole, createCricket, nextRoundCricket, playBall, playToss, runsNeeded } from '../rules/cricket.js';
+import { createThreeSign, nextRoundThreeSign, playThreeSign, outcome } from '../rules/threeSign.js';
+import { makeRecord, newMatchId } from '../rules/record.js';
+import { playRound } from '../round/play.js';
+import { computerOpponent } from '../round/opponent.js';
+import { learnRound, resultCode } from '../reader/computer.js';
+import { READERS } from '../reader/readers.js';
+import { loadBrain, saveGame, forgetAll } from '../reader/memory.js';
+import { noticeCricket, noticeThreeSign, NO_HABIT } from '../reader/notice.js';
+import { play } from '../audio/sound.js';
+
+export const MODEL_VERSION = 'm0';
+// finished match records, kept for stage 2 (saving, only with a yes); nothing is sent now
+export const matchRecords = [];
+
+const BEAT = 650; // one beat of "3, 2, 1, show"
+
+function situationOf(game, rules, info) {
+  if (game !== 'cricket') return { game, kind: 'sign' };
+  if (info.kind === 'toss') return { game, kind: 'toss' };
+  const need = runsNeeded(rules);
+  return { game, kind: info.batter === 0 ? 'bat' : 'bowl', need };
+}
+
+function emptyView(game) {
+  return {
+    game,
+    stage: game === 'cricket' ? 'call' : 'setup', // setup | call | choose | round | over
+    rules: game === 'cricket' ? createCricket() : null,
+    round: null, // { index, kind, phase, sealHash, countdown, reading, ask }
+    reveal: null, // the last finished round
+    seals: [],
+    reads: { hits: 0, n: 0 },
+    message: '',
+    notes: null,
+    record: null,
+    lastBalls: [],
+  };
+}
+
+export function useMatch(game, { mode, slow }) {
+  const cat = CATALOG[game];
+  const [view, setView] = useState(() => emptyView(game));
+  const v = useRef(view);
+  const brain = useRef(null);
+  const gate = useRef(createGate());
+  const token = useRef(0);
+  const timers = useRef(new Set());
+  const modeRef = useRef(mode);
+  const history = useRef([]);
+  const inputs = useRef({ show: 0, say: 0, tap: 0 });
+  const yours = useRef({ bat: [], bowl: [], signs: [] });
+  modeRef.current = mode;
+
+  const set = useCallback((patch) => {
+    v.current = { ...v.current, ...(typeof patch === 'function' ? patch(v.current) : patch) };
+    setView(v.current);
+  }, []);
+  const later = useCallback((ms, f) => {
+    const t = setTimeout(() => { timers.current.delete(t); f(); }, ms);
+    timers.current.add(t);
+  }, []);
+  const clearTimers = () => { timers.current.forEach(clearTimeout); timers.current.clear(); };
+
+  if (!brain.current) brain.current = loadBrain();
+
+  useEffect(() => () => { token.current++; clearTimers(); gate.current.cancel(); }, []);
+
+  const setRound = (patch) => set((s) => ({ round: s.round ? { ...s.round, ...patch } : s.round }));
+
+  // "3, 2, 1, show" for the camera and the voice; the gate is already open, so a tap always works
+  const countdown = useCallback((my) => {
+    const steps = [3, 2, 1, 'show'];
+    steps.forEach((c, i) => later(i * (slow ? BEAT * 0.6 : BEAT), () => {
+      if (token.current !== my || !gate.current.open) return;
+      play(c === 'show' ? 'show' : 'tick');
+      setRound({ countdown: c, reading: c === 'show', ask: c === 3 ? null : v.current.round?.ask });
+      if (c === 'show') set({ message: modeRef.current === 'say' ? 'Say it now.' : 'Show your hand now.' });
+    }));
+  }, [later, set, slow]);
+
+  const finish = useCallback((rules) => {
+    const youWon = game === 'cricket' ? rules.result.winner === 0 : rules.winner === 0;
+    const tie = game === 'cricket' && rules.result.winner === null;
+    play(tie ? 'draw' : youWon ? 'win' : 'lose');
+    const notes = game === 'cricket' ? noticeCricket(yours.current) : noticeThreeSign(game, yours.current.signs);
+    const counts = inputs.current;
+    const input = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
+    const record = makeRecord(rules, { id: newMatchId(), input, opponent: 'computer', model: MODEL_VERSION });
+    matchRecords.push(record);
+    set({ stage: 'over', round: null, notes: notes.length ? notes.map((n) => n.text) : [NO_HABIT], record, message: resultText(game, rules) });
+  }, [game, set]);
+
+  const runRound = useCallback(async () => {
+    const my = token.current;
+    const s0 = v.current;
+    const rules = s0.rules;
+    const info = game === 'cricket' ? nextRoundCricket(rules) : nextRoundThreeSign(rules);
+    if (!info) return;
+    const situation = situationOf(game, rules, info);
+    const opponent = computerOpponent({ game, getBrain: () => brain.current });
+    set({ stage: 'round', round: { index: info.round, kind: info.kind, phase: 'ready', sealHash: null, countdown: null, reading: false, ask: null }, message: '' });
+
+    let out;
+    let source = 'tap';
+    try {
+      out = await playRound({
+        game, round: info.round, kind: info.kind, options: info.options, opponent,
+        situation, history: situation.kind === 'toss' ? [] : [...history.current], toMove: cat.fromIndex,
+        getMove: async () => {
+          if (token.current !== my) throw new Error('gone');
+          play('seal');
+          const waiting = gate.current.wait(info.options);
+          if (modeRef.current !== 'tap') countdown(my);
+          else set({ message: info.kind === 'toss' ? 'Pick a number for the toss.' : '' });
+          const r = await waiting;
+          source = r.source;
+          return r.move;
+        },
+        onState: (st) => { if (token.current === my) setRound({ phase: st.phase, sealHash: st.seals[1] }); },
+      });
+    } catch {
+      return; // left the match, or a new one started
+    }
+    if (token.current !== my) return;
+    const st = out.state;
+    if (st.phase === 'failed') {
+      set({ message: 'A seal did not fit its move, so this round is played again.' });
+      later(1200, runRound);
+      return;
+    }
+    inputs.current[source] += 1;
+    const [you, comp] = st.moves;
+    const seal = { round: info.round, kind: info.kind, computer: out.seals[1], you: out.seals[0] };
+
+    // the rules
+    let next;
+    let reveal = { kind: info.kind, you, comp, source };
+    if (game === 'cricket') {
+      if (info.kind === 'toss') {
+        next = playToss(rules, you, comp);
+        reveal = { ...reveal, sum: you + comp, won: next.tossWinner === 0 };
+      } else {
+        const before = rules.innings.length;
+        next = playBall(rules, you, comp);
+        const inn = next.innings[before - 1];
+        const ball = inn.balls[inn.balls.length - 1];
+        reveal = { ...reveal, batter: info.batter, out: ball.out, runs: ball.out ? 0 : ball.bat, inningsOver: next.innings.length > before || next.phase === 'over' };
+        set((s) => ({ lastBalls: [...s.lastBalls.filter((b) => b.innings === before), { innings: before, runs: reveal.runs, out: ball.out }].slice(-6) }));
+      }
+    } else {
+      next = playThreeSign(rules, you, comp);
+      reveal = { ...reveal, outcome: outcome(game, you, comp) };
+    }
+
+    // what the computer expected, and learning your move
+    if (situation.kind !== 'toss' && out.forecast) {
+      const yi = cat.toIndex(you);
+      const mix = out.forecast.mix;
+      // a guess counts only when your move was its one clear favourite
+      const top = Math.max(...mix);
+      const tops = mix.filter((x) => x >= top - 1e-9).length;
+      const hit = tops === 1 && mix[yi] >= top - 1e-9 ? 1 : 0;
+      const learned = learnRound(brain.current, situation, history.current, yi);
+      brain.current = learned.brain;
+      saveGame(brain.current, game);
+      const comI = cat.toIndex(comp);
+      history.current = [...history.current, { me: yi, opp: comI, res: resultCode(situation, yi, comI) }];
+      if (situation.kind === 'sign') yours.current.signs.push({ me: you, opp: comp });
+      else yours.current[situation.kind].push(you);
+      reveal = { ...reveal, forecast: mix, yourIndex: yi, reader: READERS[learned.right]?.label ?? null, trust: out.trust };
+      set((s) => ({ reads: { hits: s.reads.hits + hit, n: s.reads.n + 1, K: mix.length } }));
+    }
+    if (game === 'cricket' && next.innings.length !== rules.innings.length) history.current = [];
+
+    play('open');
+    soundOf(game, reveal);
+    set((s) => ({ rules: next, reveal, seals: [...s.seals, seal], round: { ...s.round, phase: 'result', reading: false, countdown: null }, message: roundText(game, reveal, next) }));
+
+    const pause = (slow ? 900 : 1700) + (reveal.out ? 700 : 0);
+    if (game === 'cricket' && next.phase === 'over') return later(pause, () => finish(next));
+    if (game !== 'cricket' && next.winner !== null) return later(pause, () => finish(next));
+    if (game === 'cricket' && next.phase === 'choose') {
+      if (next.tossWinner === 0) return later(pause * 0.6, () => set({ stage: 'choose', round: null }));
+      const choice = Math.random() < 0.5 ? 'bat' : 'bowl';
+      return later(pause, () => {
+        set({ rules: chooseRole(next, choice), message: `The computer won the toss and chose to ${choice}. You ${choice === 'bat' ? 'bowl' : 'bat'} first.` });
+        later(pause, runRound);
+      });
+    }
+    later(pause, runRound);
+  }, [cat, countdown, finish, game, later, set, slow]);
+
+  const live = {
+    /** Your move from any input. Returns true if it counted. */
+    offer: (move, source) => gate.current.offer(move, source),
+    /** The camera or the voice was not sure: say why, count down again. Same round, same seal. */
+    askAgain: (why) => {
+      if (!gate.current.open) return;
+      setRound({ ask: why, reading: false, countdown: null });
+      set({ message: why });
+      countdown(token.current);
+    },
+    startThreeSign: (firstTo) => {
+      set({ ...emptyView(game), rules: createThreeSign(game, firstTo), stage: 'round' });
+      later(200, runRound);
+    },
+    call: (parity) => {
+      set({ rules: callToss(v.current.rules, parity), message: `You called ${parity}.` });
+      later(150, runRound);
+    },
+    choose: (role) => {
+      set({ rules: chooseRole(v.current.rules, role), stage: 'round', message: `You chose to ${role} first.` });
+      later(400, runRound);
+    },
+    again: () => {
+      token.current++;
+      clearTimers();
+      gate.current.cancel();
+      history.current = [];
+      inputs.current = { show: 0, say: 0, tap: 0 };
+      yours.current = { bat: [], bowl: [], signs: [] };
+      set(emptyView(game));
+    },
+    forget: () => {
+      forgetAll();
+      brain.current = loadBrain();
+      set({ message: 'Done. The computer forgot everything it learned about you on this device.' });
+    },
+  };
+  // stable functions for the page, always calling the newest version
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  const actions = useMemo(() => Object.fromEntries(Object.keys(liveRef.current).map((k) => [k, (...a) => liveRef.current[k](...a)])), []);
+  const gateOpen = useCallback(() => gate.current.open, []);
+  return { view, actions, gateOpen };
+}
+
+function soundOf(game, r) {
+  if (game === 'cricket') {
+    if (r.kind === 'toss') return;
+    if (r.out) return play('out');
+    play('bat');
+    play('crowd', r.runs >= 9 ? 2 : r.runs >= 6 ? 1 : 0.3);
+    return;
+  }
+  play(r.outcome === 1 ? 'point' : r.outcome === -1 ? 'miss' : 'draw');
+}
+
+export function roundText(game, r, rules) {
+  const cat = CATALOG[game];
+  if (game !== 'cricket') {
+    const head = `You: ${cat.label(r.you)}. Computer: ${cat.label(r.comp)}.`;
+    if (r.outcome === 0) return `${head} A draw.`;
+    const winner = r.outcome === 1 ? r.you : r.comp;
+    return `${head} ${cat.lines[winner]} ${r.outcome === 1 ? 'Your point' : 'Point to the computer'}. ${rules.score[0]} to ${rules.score[1]}.`;
+  }
+  if (r.kind === 'toss') return `You showed ${r.you}, the computer ${r.comp}. ${r.you + r.comp} is ${(r.you + r.comp) % 2 ? 'odd' : 'even'}: ${r.won ? 'you win the toss' : 'the computer wins the toss'}.`;
+  const who = r.batter === 0 ? 'You' : 'The computer';
+  if (r.out) return `You ${r.you}, computer ${r.comp}. Out! ${r.batter === 0 ? 'You are' : 'The computer is'} out.`;
+  return `You ${r.you}, computer ${r.comp}. ${who} scored ${r.runs}.`;
+}
+
+export function resultText(game, rules) {
+  if (game !== 'cricket') return rules.winner === 0 ? `You win, ${rules.score[0]} to ${rules.score[1]}.` : `The computer wins, ${rules.score[1]} to ${rules.score[0]}.`;
+  const { winner, how, margin } = rules.result;
+  if (how === 'tie') return 'A tie: out exactly one run short of the target.';
+  const you = winner === 0;
+  if (how === 'chased') return you ? 'You reached the target. You win!' : 'The computer reached the target. It wins.';
+  return you ? `You win by ${margin} ${margin === 1 ? 'run' : 'runs'}.` : `The computer wins by ${margin} ${margin === 1 ? 'run' : 'runs'}.`;
+}

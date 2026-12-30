@@ -5,7 +5,7 @@
    so the site looks right inside its Lab: html[data-bg] = warm | green | ocean | dusk,
    html[data-theme] = light | dark. The theme comes from the address (#theme=dark&bg=warm),
    or from the system's light/dark setting with the warm palette.
-   Sticker colours are CUBE from anmol-portfolio/src/data/art-colors.js.
+   The hands and the scenes have their own fixed colours at the end.
    ═══════════════════════════════════════════════════════════════ */
 
 /* ── Warm: amber / orange (default) ─────────────────────────── */
@@ -86,14 +86,9 @@
   --shadow-lg: 0 18px 40px -12px rgba(48, 56, 65, .22);
   --shadow-accent: 0 8px 20px -6px color-mix(in srgb, var(--p-accent) 55%, transparent);
   --scrim: rgba(240, 236, 228, .6);
-  --cube-shadow: rgba(48, 56, 65, .28);
   --error: #B42318;
   --error-soft: color-mix(in srgb, #B42318 9%, var(--p-surface));
   --ok: #157F3B;
-  /* live search scale: lengths ruled out, and the best solution and longer */
-  --scale-track: var(--surface-2);
-  --scale-out: color-mix(in srgb, var(--text-muted) 55%, var(--p-surface));
-  --scale-best: var(--accent);
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
@@ -104,25 +99,48 @@
   --shadow: 0 2px 10px rgba(0, 0, 0, .3);
   --shadow-lg: 0 18px 40px -12px rgba(0, 0, 0, .6);
   --scrim: rgba(8, 10, 13, .6);
-  --cube-shadow: rgba(0, 0, 0, .55);
   --error: #FF8A80;
   --error-soft: color-mix(in srgb, #FF8A80 12%, var(--p-surface));
   --ok: #4ADE80;
 }
 
-/* ── The cube (fixed, not themed) ───────────────────────────── */
+/* ── Hands ─────────────────────────────────────────────────── */
 :root {
-  --cube-body: #1F2328;
-  --st-U: #FFFFFF;   /* white  */
-  --st-R: #E53935;   /* red    */
-  --st-F: #43A047;   /* green  */
-  --st-D: #FDD835;   /* yellow */
-  --st-L: #FB8C00;   /* orange */
-  --st-B: #1E88E5;   /* blue   */
-  --st-empty: #8A9099;
-  --st-letter: rgba(0, 0, 0, .78);
-  --st-shine: rgba(255, 255, 255, .22);
-  --st-edge: rgba(0, 0, 0, .18);
-  --scan-dim: rgba(0, 0, 0, .35);    /* outside the camera grid */
-  --scan-line: rgba(255, 255, 255, .55);
+  --skin: #E7B48C; --skin-shade: #C98E66; --skin-line: rgba(92, 52, 30, .45); --nail: #F3D2B8;
+  --cpu: #9DB0C8; --cpu-shade: #7189A8; --cpu-line: rgba(24, 38, 60, .5); --cpu-nail: #C9D6E6;
+  --hand-line: rgba(255, 255, 255, .9); /* the points drawn over the camera picture */
+  --hand-dot: #FDB827;
+  --cam-bg: #0D1117;
+  --cam-ink: #FFFFFF;
+  --cam-scrim: rgba(8, 10, 13, .55);
+}
+:root[data-theme='dark'] {
+  --skin: #D9A27A; --skin-shade: #B67F58; --nail: #EBC4A5;
+  --cpu: #8FA4BF; --cpu-shade: #637C9C; --cpu-nail: #BCCADD;
+}
+
+/* ── The evening stadium (an evening in every theme) ────────── */
+:root {
+  --sky-top: #0D1530; --sky-low: #2A3B6B; --star: rgba(255, 255, 255, .7);
+  --flood: #FFF6D6; --flood-glow: rgba(255, 240, 190, .55); --pole: #5A6478; --lamp: #2B3244;
+  --stand: #1B2238; --stand-edge: #CBD3E6;
+  --fan-0: #F2C14E; --fan-1: #F78154; --fan-2: #4D9DE0; --fan-3: #E15554; --fan-4: #E8EEF6;
+  --field: #2F7D3B; --field-stripe: rgba(255, 255, 255, .07); --rope: rgba(255, 255, 255, .7);
+  --pitch: #C9A66B; --crease: rgba(255, 255, 255, .85); --stump: #F5E6C8; --bail: #E8C77F;
+  --ball: #C0392B; --ball-seam: #F5E6C8; --ball-shadow: rgba(0, 0, 0, .35);
+}
+
+/* ── The sign scenes ─────────────────────────────────────────── */
+:root {
+  --floor: color-mix(in srgb, var(--p-accent) 16%, var(--p-surface));
+  --snake: #5BAA4A; --snake-dark: #3D7A31; --snake-eye: #1D1D1D; --tongue: #D63B3B;
+  --pond: #4C9BE8; --pond-shine: rgba(255, 255, 255, .7);
+  --gun: #E0734A; --gun-dark: #B4532F; --flag: #FFFFFF; --flag-ink: #B42318;
+  --stone: #8E949C; --stone-dark: #60666E;
+  --paper: #FBFBF8; --paper-edge: #C9C4B6; --paper-line: #B9C6DA;
+  --blade: #C5CCD6; --blade-dark: #8A94A3; --handle: #D9434A;
+  --bubble: rgba(160, 205, 255, .9);
+}
+:root[data-theme='dark'] {
+  --paper: #ECEAE2; --paper-edge: #9A9585;
 }

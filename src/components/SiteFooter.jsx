@@ -1,6 +1,6 @@
 // The portfolio's footer (anmol-portfolio Footer.jsx and SocialIcons.jsx) in this page's colours:
 // name, email, a link to the Lab, the © line and the social icons, then the credits of this page.
-import { CONTACT, CUBEJS_URL, LAB_URL, PORTFOLIO_URL, PYTHON_REPO_URL, REPO_URL, SOCIALS } from '../site.js';
+import { CONTACT, LAB_URL, MEDIAPIPE_URL, OLD_CRICKET_URL, OLD_SWG_URL, PORTFOLIO_URL, REPO_URL, SOCIALS } from '../site.js';
 
 const GLYPHS = {
   github: (
@@ -43,8 +43,8 @@ export default function SiteFooter() {
         </ul>
       </div>
       <p className="foot-credits">
-        Solving by <a href={CUBEJS_URL}>cubejs</a> (MIT). <a href={REPO_URL}>Source code</a>.{' '}
-        <a href={PYTHON_REPO_URL}>The first, Python version</a>.
+        Hand points by <a href={MEDIAPIPE_URL}>MediaPipe</a> (Apache 2.0), running on your device. <a href={REPO_URL}>Source code</a>.{' '}
+        The first, Python versions: <a href={OLD_CRICKET_URL}>Hand Cricket</a> and <a href={OLD_SWG_URL}>Snake Water Gun</a>.
       </p>
     </footer>
   );
