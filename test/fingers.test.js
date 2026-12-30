@@ -84,6 +84,53 @@ test('the thumb: out, up, sideways, folded over the palm, wrapped over a fist, a
   }
 });
 
+test('open hand: a flat or relaxed spread hand reads 5, also seen from the back', () => {
+  const rng = seeded(5);
+  for (const v of views(rng, 20)) {
+    for (const thumb of ['flat', 'soft', 'out', 'wide', 'up']) {
+      for (const view of [v, { ...v, ry: (v.ry ?? 0) + Math.PI }]) {
+        const h = readHand(place(pose(thumb, F), view));
+        assert.equal(cricketNumber(h), 5, `${thumb} ${JSON.stringify({ ...view, rng: undefined })}`);
+        assert.equal(spsSign(h), 'paper');
+        assert.equal(swgSign(h), 'water');
+      }
+    }
+  }
+});
+
+test('open hand: the thumb is folded only when bent or across the palm; straight near the index is not sure', () => {
+  const rng = seeded(6);
+  for (const v of views(rng, 20)) {
+    assert.equal(cricketNumber(readHand(place(pose('across', F), v))), 4, 'across the palm');
+    for (const thumb of ['loose', 'along']) {
+      const h = readHand(place(pose(thumb, F), v));
+      assert.equal(h.thumb, null, thumb);
+      assert.equal(h.hint, 'spread', thumb);
+      assert.equal(cricketNumber(h), null, thumb);
+    }
+  }
+  // with fewer fingers out the old rule stays: a thumb along the index finger is folded
+  assert.equal(cricketNumber(readHand(place(pose('along', ['index', 'middle'])))), 2);
+  assert.equal(readHand(place(pose('across', ['index']))).hint, null);
+});
+
+test('open hand with 2 mm of noise: 5 and 4 are never mixed up', () => {
+  const rng = seeded(8);
+  let wrong = 0, unsure = 0, n = 0;
+  for (const [thumb, want] of [['flat', 5], ['soft', 5], ['out', 5], ['across', 4]]) {
+    for (const v of views(rng, 60, 0.002)) {
+      for (const view of [v, { ...v, ry: v.ry + Math.PI }]) {
+        const got = cricketNumber(readHand(place(pose(thumb, F), view)));
+        n++;
+        if (got === null) unsure++;
+        else if (got !== want) wrong++;
+      }
+    }
+  }
+  assert.equal(wrong, 0);
+  assert.ok(unsure / n < 0.03, `not sure ${unsure} of ${n}`);
+});
+
 test('the thumb: a half-bent thumb is not sure, and a not-sure thumb gives no number', () => {
   const rng = seeded(3);
   for (const v of views(rng, 10)) {

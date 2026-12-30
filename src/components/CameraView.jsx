@@ -12,7 +12,8 @@ import { CATALOG } from '../game/catalog.js';
 const BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]];
 const GIVE_UP_MS = 4000;
 const DEBUG = new URLSearchParams(location.search).has('debug');
-const steadyFor = (game) => createSteady({
+const SPREAD_HINT = 'Is your thumb out or folded? Spread it away from your fingers for 5, or fold it over your palm for 4.';
+export const steadyFor = (game) => createSteady({
   looks: 5,
   // a resting hand is often a fist: it needs more looks and a hand held still
   slow: game === 'cricket' ? { 10: 9 } : game === 'sps' ? { stone: 9 } : {},
@@ -91,7 +92,8 @@ export default function CameraView({ game, wanted, reading, onMove, onUnsure, on
         lastHands.current = hand;
         const shape = hand ? readHand(hand.world.length === 21 ? hand.world : hand.image) : null;
         const value = shape ? readSign(game, shape) : null;
-        setSeen({ hand: !!hand, value });
+        const hint = value === null && game === 'cricket' ? shape?.hint ?? null : null;
+        setSeen({ hand: !!hand, value, hint });
         draw(ctx, canvas.current, v, hands, hand, lineColor, dotColor);
         if (readingRef.current) {
           const r = steady.current.push(value, hand ? hand.image[0] : null);
@@ -100,7 +102,7 @@ export default function CameraView({ game, wanted, reading, onMove, onUnsure, on
             cb.current.onMove(r.steady);
           } else if (performance.now() - readSince.current > GIVE_UP_MS) {
             readingRef.current = false;
-            cb.current.onUnsure(!hand ? 'I can\'t see a hand. Hold it up in the picture and show again.' : 'I could not read your hand for sure. Show it again, a little closer.');
+            cb.current.onUnsure(!hand ? 'I can\'t see a hand. Hold it up in the picture and show again.' : hint === 'spread' ? SPREAD_HINT : 'I could not read your hand for sure. Show it again, a little closer.');
           }
         }
       }
@@ -138,7 +140,7 @@ export default function CameraView({ game, wanted, reading, onMove, onUnsure, on
       {status === 'denied' && <p className="msg msg--error" role="alert">The camera is not allowed. You can allow it in the browser's settings, or play by tap.</p>}
       {status === 'failed' && <p className="msg msg--error" role="alert">The camera or the hand model could not start. Tap still works.</p>}
       <div className="cam-foot">
-        <span className="cam-state" aria-live="polite">{status === 'on' ? (reading ? 'Reading your hand…' : 'Camera on. Wait for "show".') : ''}</span>
+        <span className="cam-state" aria-live="polite">{status === 'on' ? (reading ? (seen?.hint === 'spread' ? SPREAD_HINT : 'Reading your hand…') : 'Camera on. Wait for "show".') : ''}</span>
         {DEBUG && <button type="button" className="btn btn--sm btn--ghost" onClick={() => navigator.clipboard?.writeText(JSON.stringify(lastHands.current))}>Copy hand points</button>}
         <button type="button" className="btn btn--sm btn--ghost" onClick={() => { setAllowed(false); setStatus(handTracker().status === 'ready' ? 'ready' : 'off'); onOff(); }}>Camera off</button>
       </div>
@@ -146,7 +148,7 @@ export default function CameraView({ game, wanted, reading, onMove, onUnsure, on
   );
 }
 
-function draw(ctx, cv, v, hands, chosen, line, dot) {
+export function draw(ctx, cv, v, hands, chosen, line, dot) {
   const w = cv.clientWidth;
   const h = cv.clientHeight;
   const dpr = window.devicePixelRatio || 1;

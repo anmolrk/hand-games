@@ -29,6 +29,8 @@ export const LIMITS = {
   fingerInPip: 65, fingerInSum: 110,
   thumbOutBend: 32, thumbInBend: 42,
   thumbOutIndex: 0.4, thumbInIndex: 0.3, thumbOutCentre: 0.85,
+  // with all four fingers out (5 or 4): folded only when clearly bent or across the palm
+  openInBend: 48, openInCentre: 0.62, openOutCentre: 0.72, openFarCentre: 0.95,
 };
 
 export function fingerState(points, name) {
@@ -48,6 +50,7 @@ export function fingerState(points, name) {
  *   toCentre: the gap from the tip to the middle of the palm (0, 5, 9, 13, 17)
  * Out: straight, clear of the index finger, and away from the palm. Folded: bent a lot, or laid
  * against the index finger (a straight thumb along the index is still "in"). In between: not sure.
+ * With all four fingers out the rules are different: see thumbRead.
  */
 export function thumbMeasure(points) {
   const palm = dist(points[0], points[9]) || 1;
@@ -59,18 +62,43 @@ export function thumbMeasure(points) {
   };
 }
 
-export function thumbState(points) {
-  const m = thumbMeasure(points);
-  if (m.bend > LIMITS.thumbInBend || m.toIndex < LIMITS.thumbInIndex) return false;
-  if (m.bend < LIMITS.thumbOutBend && m.toIndex > LIMITS.thumbOutIndex && m.toCentre > LIMITS.thumbOutCentre) return true;
-  return null;
+export function thumbState(points, fourOut = false) {
+  return thumbRead(points, fourOut).state;
 }
 
-/** { thumb, index, middle, ring, pinky }, each true | false | null, and the measurements. */
+/**
+ * The thumb's state and, when it is not sure, a hint for the player.
+ * fourOut: all four fingers are out, so the thumb decides between 5 and 4. Then a straight thumb
+ * close to the index finger is not taken as folded (a loosely open hand often looks like that):
+ * it is not sure, with the hint "spread", and the player is asked to spread or fold it.
+ */
+export function thumbRead(points, fourOut = false) {
+  const m = thumbMeasure(points);
+  if (fourOut) {
+    if (m.toCentre < LIMITS.openInCentre) return { state: false, hint: null, m }; // across the palm
+    if (m.toIndex < LIMITS.thumbOutIndex) return { state: null, hint: 'spread', m };
+    // bent: folded, unless its tip is still far from the palm (the short thumb bones make the bend noisy)
+    if (m.bend > LIMITS.openInBend) return m.toCentre < LIMITS.openFarCentre ? { state: false, hint: null, m } : { state: null, hint: 'spread', m };
+    if (m.toCentre > LIMITS.openOutCentre) return { state: true, hint: null, m };
+    return { state: null, hint: 'spread', m };
+  }
+  if (m.bend > LIMITS.thumbInBend || m.toIndex < LIMITS.thumbInIndex) return { state: false, hint: null, m };
+  if (m.bend < LIMITS.thumbOutBend && m.toIndex > LIMITS.thumbOutIndex && m.toCentre > LIMITS.thumbOutCentre) return { state: true, hint: null, m };
+  return { state: null, hint: null, m };
+}
+
+/**
+ * { thumb, index, middle, ring, pinky }, each true | false | null, and hint: null, or 'spread' when
+ * the thumb of an open hand lies straight beside the index finger.
+ */
 export function readHand(points) {
   if (!Array.isArray(points) || points.length !== 21) return null;
-  const out = { thumb: thumbState(points) };
+  const out = {};
   for (const name of Object.keys(FINGERS)) out[name] = fingerState(points, name);
+  const fourOut = Object.keys(FINGERS).every((f) => out[f] === true);
+  const t = thumbRead(points, fourOut);
+  out.thumb = t.state;
+  out.hint = t.hint;
   return out;
 }
 
