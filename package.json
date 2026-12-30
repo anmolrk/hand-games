@@ -1,0 +1,24 @@
+{
+  "name": "hand-games",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Hand Cricket, Snake Water Gun and Stone Paper Scissors, played with your real hand, your voice or a tap, against a computer that learns how you play.",
+  "scripts": {
+    "dev": "node scripts/copy-mediapipe.mjs && vite",
+    "build": "node scripts/copy-mediapipe.mjs && vite build",
+    "preview": "vite preview",
+    "test": "node --test test/",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "1.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@vitejs/plugin-react": "^6.4.0",
+    "vite": "^8.4.6"
+  }
+}

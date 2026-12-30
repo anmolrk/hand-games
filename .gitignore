@@ -1,0 +1,22 @@
+node_modules/
+dist/
+.wrangler/
+.DS_Store
+*.log
+.env*
+.dev.vars
+
+# copied from node_modules by scripts/copy-mediapipe.mjs on every dev and build
+public/mediapipe/wasm/
+
+# match exports and Python environments (stage 2 and 3)
+exports/
+.venv/
+__pycache__/
+
+# local AI files, never committed
+CLAUDE.md
+.claude/
+test-results/
+playwright-report/
+review-shots/
