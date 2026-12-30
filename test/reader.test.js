@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createReaders, forecast, learn, isReaders, READERS, DECAY, SCORE_DECAY } from '../src/reader/readers.js';
-import { createBrain, think, learnRound, batValues, planChances, trustOf } from '../src/reader/computer.js';
+import { createBrain, think, learnRound, batValues, planChances, trustOf, EDGE_FULL_SIGNS } from '../src/reader/computer.js';
 import { OPEN, chaseBall, solveBall } from '../src/reader/equilibrium.js';
 import { visitorBats, computerBats, threeSignMatch, PLAYERS } from './helpers/sim.js';
 import { seeded } from '../src/lib/random.js';
@@ -231,10 +231,28 @@ test('first to 10, memory kept: win stay, lose shift is beaten in most matches a
         else { later += r.winner === 'computer'; randomLater += q.winner === 'computer'; laterN++; }
       }
     }
-    assert.ok(later / laterN > 0.85, `${game} later matches: ${later / laterN}`);
+    assert.ok(later / laterN > 0.75, `${game} later matches: ${later / laterN}`);
     assert.ok(later / laterN > first / 150, 'it knows them better next time');
     assert.ok(randomLater / laterN > 0.42 && randomLater / laterN < 0.58, `${game} random with memory: ${randomLater / laterN}`);
   }
+});
+
+test('three signs, first match: no simple player beats it clearly more often than luck would', () => {
+  // it starts from pure luck and answers the forecast only as far as the forecast has proved itself
+  const rng = seeded(35);
+  for (const game of ['swg', 'sps']) {
+    for (const [name, player] of Object.entries(PLAYERS)) {
+      const won = share(1500, () => threeSignMatch(game, 5, player, rng).winner === 'computer');
+      assert.ok(won > 0.45, `${game} ${name}: ${won}`);
+    }
+  }
+});
+
+test('three signs: trust starts at nothing and grows with proof', () => {
+  const b = createBrain();
+  assert.equal(think(b, { game: 'sps', kind: 'sign' }, [], { rng: seeded(1) }).trust, 0);
+  const proved = { ...b, sps: { ...b.sps, edge: EDGE_FULL_SIGNS } };
+  assert.equal(think(proved, { game: 'sps', kind: 'sign' }, [], { rng: seeded(1) }).trust, 1);
 });
 
 test('learnRound uses the right reader set and leaves the others alone', () => {

@@ -6,7 +6,8 @@
 //
 // Cricket starts from the rules' own best strategy (equilibrium.js) and moves towards the answer to
 // the forecast only as far as the forecast has proved better than luck (the readers' edge).
-// With a three-sign game the rules' strategy is pure luck, and the 15 random moves are enough.
+// With a three-sign game the rules' strategy is pure luck (each sign 1 in 3), and it moves from there the
+// same way. Without that, a player who plays what beats its last sign could beat it in the first match.
 //
 // think() gets only finished rounds. Its result is sealed right after, before your move can arrive.
 
@@ -15,7 +16,8 @@ import { gameDef, outcome } from '../rules/threeSign.js';
 import { ruleStrategy } from './equilibrium.js';
 
 export const RANDOM_SHARE = 0.15;
-export const EDGE_FULL = 2; // nats of proof that the forecast beats luck before it is fully trusted
+export const EDGE_FULL = 2; // nats of proof that the forecast beats luck before it is fully trusted (cricket)
+export const EDGE_FULL_SIGNS = 0.5; // the same for three signs: fewer moves, so less proof is needed
 
 const argmaxAll = (xs, eps = 1e-9) => {
   const top = Math.max(...xs);
@@ -76,7 +78,7 @@ export function draw(chances, rng) {
 /**
  * The chances of each of the computer's moves:
  *   answer = the best moves against the forecast (15 of 100 spread evenly)
- *   start  = the rules' strategy (cricket), or none (three signs)
+ *   start  = the rules' strategy (cricket), or pure luck (three signs)
  *   plan   = trust × answer + (1 - trust) × start
  */
 export function planChances(values, start, trust, randomShare = RANDOM_SHARE) {
@@ -108,14 +110,17 @@ export const brainKey = (situation) => (situation.kind === 'sign' ? situation.ga
  * history: finished rounds of the same kind, as { me, opp, res } with indices.
  * Returns { move (index), forecast (kept hidden until the reveal), chances, trust }.
  */
-export function think(brain, situation, history, { rng = Math.random, randomShare = RANDOM_SHARE, prior = null, edgeFull = EDGE_FULL } = {}) {
+export function think(brain, situation, history, { rng = Math.random, randomShare = RANDOM_SHARE, prior = null, edgeFull = null } = {}) {
   if (situation.kind === 'toss') return { move: Math.floor(rng() * 10), forecast: null, chances: null, trust: 0 };
   const key = brainKey(situation);
   const f = forecast(brain[key], history, { prior: prior?.[key] ?? null });
   const need = situation.need ?? null;
   let values;
   let start = null;
-  if (situation.kind === 'sign') values = signValues(situation.game, f.mix);
+  if (situation.kind === 'sign') {
+    values = signValues(situation.game, f.mix);
+    start = [1 / 3, 1 / 3, 1 / 3];
+  }
   else if (situation.kind === 'bat') {
     values = bowlValues(f.mix);
     start = ruleStrategy(need).bowl;
@@ -123,7 +128,7 @@ export function think(brain, situation, history, { rng = Math.random, randomShar
     values = batValues(f.mix, need);
     start = ruleStrategy(need).bat;
   }
-  const trust = start ? trustOf(f.edge, edgeFull) : 1;
+  const trust = trustOf(f.edge, edgeFull ?? (situation.kind === 'sign' ? EDGE_FULL_SIGNS : EDGE_FULL));
   const chances = planChances(values, start, trust, randomShare);
   return { move: draw(chances, rng), forecast: f, chances, trust };
 }

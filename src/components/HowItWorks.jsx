@@ -32,9 +32,9 @@ export default function HowItWorks({ embed }) {
             luck as a check. Readers that were right lately count more. All of it runs here and stays in this browser.
           </p>
           <p>
-            In cricket it starts from the best mix the rules allow. In an open innings, for example, the bowler shows
-            a number s with a chance of s / (s + {OPEN.value.toFixed(1)}). It moves away from that only as far as its guesses
-            have proved better than luck. About 15 of 100 of its other moves are random, so it can't be read back.
+            It starts from the best mix the rules allow. In the sign games that is pure luck, each sign 1 in 3. In an
+            open innings of cricket the bowler shows a number s with a chance of s / (s + {OPEN.value.toFixed(1)}). It
+            moves away from that only as far as its guesses have proved better than luck. About 15 of 100 of its other moves are random, so it can't be read back.
           </p>
         </article>
         <article className="card how-card">
