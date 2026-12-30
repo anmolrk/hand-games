@@ -20,6 +20,7 @@ import MatchEnd from './MatchEnd.jsx';
 import { CameraPrompt, CameraWindow } from './CameraView.jsx';
 import ListenView, { VoicePrompt, useVoice } from './ListenView.jsx';
 import SignGuide from './SignGuide.jsx';
+import HandSetup, { useHandSetup } from './HandSetup.jsx';
 import Icon from './Icon.jsx';
 
 const OWN_KEYS = 'input, select, textarea, [contenteditable]';
@@ -47,8 +48,10 @@ export default function GameScreen({ game, onBack }) {
   const [muted, setMutedState] = useState(isMuted);
   const cam = useCamera();
   const voice = useVoice();
-  const inputReady = mode === 'show' ? cam.ready : mode === 'say' ? voice.ready : true;
-  const waitText = mode === 'show' ? WAIT_CAM[cam.status] ?? '' : mode === 'say' ? WAIT_VOICE[voice.status] ?? '' : '';
+  // once per visit, after the camera starts: an open hand, then a fist (or Skip)
+  const setup = useHandSetup(cam, mode === 'show');
+  const inputReady = mode === 'show' ? cam.ready && setup.done : mode === 'say' ? voice.ready : true;
+  const waitText = mode === 'show' ? (setup.active ? `${setup.text} Or skip.` : WAIT_CAM[cam.status] ?? '') : mode === 'say' ? WAIT_VOICE[voice.status] ?? '' : '';
   const { view, actions, gateOpen } = useMatch(game, { mode, slow: reduced, inputReady, waitText });
   const { stage, round, reveal, rules } = view;
   const canSay = speechSupported();
@@ -63,7 +66,7 @@ export default function GameScreen({ game, onBack }) {
   const askAgain = useCallback((why) => actions.askAgain(why), [actions]);
 
   // the camera: a hand is expected only while it reads
-  cam.want.current = mode === 'show' && reading;
+  cam.want.current = mode === 'show' && (reading || setup.active);
   const show = useRef(createShowReader(game));
   const liveRead = useRef(createLiveReader(game));
   const [seen, setSeen] = useState(null);
@@ -167,7 +170,7 @@ export default function GameScreen({ game, onBack }) {
           {stage === 'round' && (
             <div className="card input">
               {mode === 'show' && !camShown && <CameraPrompt status={cam.status} onAllow={cam.allow} />}
-              {mode === 'show' && camShown && <CameraWindow cam={cam} label={seen?.label} sure={seen?.sure} reading={reading} onOff={camOff} />}
+              {mode === 'show' && camShown && <CameraWindow cam={cam} label={setup.active ? null : seen?.label} sure={seen?.sure} reading={reading} onOff={camOff}><HandSetup setup={setup} /></CameraWindow>}
               {mode === 'say' && !voice.ready && <VoicePrompt voice={voice} game={game} lang={lang} setLang={setLang} />}
               {mode === 'say' && voice.ready && <ListenView voice={voice} game={game} reading={reading} onMove={onSay} onUnsure={askAgain} lang={lang} />}
               <TapPad game={game} enabled={inRound} onMove={tap} picked={round?.phase === 'result' ? reveal?.you : null} />

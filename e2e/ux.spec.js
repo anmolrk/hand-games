@@ -12,10 +12,15 @@ async function openCricket(page) {
   await expect(page.getByRole('heading', { name: 'Hand Cricket' })).toBeVisible();
 }
 const mode = (page, name) => page.getByRole('radio', { name }).click();
+// tap "Play with my hand", then skip the setup (part 2 has its own tests)
+async function startCam(page) {
+  await page.getByRole('button', { name: 'Play with my hand' }).click();
+  await page.getByRole('button', { name: 'Skip' }).click({ timeout: 15000 });
+}
 // count every moment in which a countdown shows while the camera is not ready yet
 const watchEarlyCount = (page) => page.evaluate(() => {
   window.__early = 0;
-  setInterval(() => { if (document.querySelector('.count') && document.querySelector('.cam-load, .cam--off')) window.__early++; }, 20);
+  setInterval(() => { if (document.querySelector('.count') && document.querySelector('.cam-load, .cam--off, .setup')) window.__early++; }, 20);
 });
 
 test('part 1: no countdown before the camera and the model are ready', async ({ page }) => {
@@ -28,6 +33,7 @@ test('part 1: no countdown before the camera and the model are ready', async ({ 
   await page.getByRole('button', { name: 'Play with my hand' }).click();
   await expect(page.locator('.cam-load')).toBeVisible();
   await expect(page.locator('.status')).toHaveText(/The count starts when it is ready|count starts in a moment/);
+  await page.getByRole('button', { name: 'Skip' }).click({ timeout: 15000 });
   // the model's first look is done before the count
   await expect(page.locator('.count')).toBeVisible({ timeout: 10000 });
   await expect(page.locator('.cam-load')).toHaveCount(0);
@@ -43,7 +49,7 @@ test('part 1: it gives up only after 4 seconds AND 20 looks, counted from the fi
   await openCricket(page);
   await mode(page, 'Show');
   await page.getByRole('button', { name: /^Odd/ }).click();
-  await page.getByRole('button', { name: 'Play with my hand' }).click();
+  await startCam(page);
   await expect(page.locator('.count.is-show')).toBeVisible({ timeout: 15000 });
   const shown = Date.now();
   await expect(page.locator('.status')).toHaveText(/can.t see a hand/, { timeout: 15000 });
@@ -79,7 +85,7 @@ test('part 1: a dark picture is brightened for the model, and the dark hint show
   // the game: the camera is dark for 2 seconds
   await mode(page, 'Show');
   await page.getByRole('button', { name: /^Odd/ }).click();
-  await page.getByRole('button', { name: 'Play with my hand' }).click();
+  await startCam(page);
   await expect(page.locator('.cam-tip')).toHaveText('It is quite dark. Turn on a light or turn towards your screen.', { timeout: 15000 });
   // light on: the hint goes
   await page.evaluate(() => { window.__camColor = '#8c8c8c'; });
@@ -92,7 +98,7 @@ test('part 1: a small hand gets "Come a little closer", no hand "Hold your hand 
   await openCricket(page);
   await mode(page, 'Show');
   await page.getByRole('button', { name: /^Odd/ }).click();
-  await page.getByRole('button', { name: 'Play with my hand' }).click();
+  await startCam(page);
   await expect(page.locator('.count.is-show')).toBeVisible({ timeout: 15000 });
   await expect(page.locator('.cam-tip')).toHaveText('Hold your hand up in the picture.', { timeout: 5000 });
   // a small hand that keeps changing (2, 3, 2, …), so no number is settled while the hint comes
@@ -123,4 +129,48 @@ test('a microphone that is not allowed: one line, no countdown, and tap still pl
   await expect(page.locator('.count')).toHaveCount(0);
   await page.locator('.pad-btn', { hasText: /^4/ }).first().click();
   await expect(page.locator('.status')).toHaveText(/You showed 4/);
+});
+
+test('part 2: the setup once: an open hand, a tick, a fist, a tick, then the game', async ({ page }) => {
+  const errors = watchErrors(page);
+  await fakeDevices(page);
+  await openCricket(page);
+  await mode(page, 'Show');
+  await page.getByRole('button', { name: /^Odd/ }).click();
+  await watchEarlyCount(page);
+  await page.getByRole('button', { name: 'Play with my hand' }).click();
+  await expect(page.locator('.setup-text')).toHaveText('Show me an open hand.', { timeout: 15000 });
+  await expect(page.locator('.setup .hand--outline')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Skip' })).toBeVisible();
+  const t0 = Date.now();
+  await showSign(page, 'open');
+  await expect(page.locator('.setup-tick')).toBeVisible();
+  await expect(page.locator('.setup-text')).toHaveText('Now a fist.');
+  await showSign(page, 'fist');
+  await expect(page.locator('.setup-tick')).toBeVisible();
+  await expect(page.locator('.setup')).toHaveCount(0);
+  expect(Date.now() - t0).toBeLessThan(6000);
+  await setHands(page);
+  await expect(page.locator('.count')).toBeVisible();
+  expect(await page.evaluate(() => window.__early)).toBe(0);
+  // not again in this visit: another game, the camera again
+  await page.getByRole('button', { name: 'All games' }).click();
+  await page.getByRole('button', { name: /Stone Paper Scissors/ }).click();
+  await mode(page, 'Show');
+  await page.getByRole('button', { name: 'First to 3' }).click();
+  await page.getByRole('button', { name: 'Play with my hand' }).click();
+  await expect(page.locator('.count')).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('.setup')).toHaveCount(0);
+  errors.check();
+});
+
+test('part 2: Skip starts the game at once', async ({ page }) => {
+  await fakeDevices(page);
+  await openCricket(page);
+  await mode(page, 'Show');
+  await page.getByRole('button', { name: /^Odd/ }).click();
+  await page.getByRole('button', { name: 'Play with my hand' }).click();
+  await page.getByRole('button', { name: 'Skip' }).click({ timeout: 15000 });
+  await expect(page.locator('.setup')).toHaveCount(0);
+  await expect(page.locator('.count')).toBeVisible({ timeout: 2000 });
 });

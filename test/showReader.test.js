@@ -61,3 +61,17 @@ test('hand size: wrist to middle knuckle as a share of the picture height', () =
   const big = { image: [{ x: 0.5, y: 0.8 }, ...Array(8).fill({ x: 0, y: 0 }), { x: 0.5, y: 0.5 }] };
   assert.ok(handHeight(big, 4 / 3) > SMALL_HAND);
 });
+
+test('the setup: an open hand, then a fist; other signs do not count', async () => {
+  const { createSetup } = await import('../src/input/setup.js');
+  const s = createSetup();
+  const open = asHand(place(makeHand({ thumb: 'out' })));
+  const fist = asHand(place(makeHand({ thumb: 'wrapped', index: 'in', middle: 'in', ring: 'in', pinky: 'in' })));
+  const seen = [];
+  for (let i = 0; i < 12; i++) { const r = s.push(fist); if (r) seen.push(r); }
+  assert.deepEqual(seen, [], 'a fist first does not count');
+  for (let i = 0; i < 12; i++) { const r = s.push(open); if (r) seen.push(r); }
+  for (let i = 0; i < 15; i++) { const r = s.push(fist); if (r) seen.push(r); }
+  assert.deepEqual(seen, ['open', 'fist']);
+  assert.equal(s.step, 'done');
+});
