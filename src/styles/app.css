@@ -218,12 +218,11 @@ html.is-hidden *, html.is-hidden *::before, html.is-hidden *::after { animation-
 }
 .modes { display: inline-flex; padding: 3px; gap: 2px; border-radius: var(--r-pill); border: 1px solid var(--border); background: var(--surface-2); }
 .mode {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 0; border-radius: var(--r-pill);
+  display: inline-flex; align-items: center; gap: 6px; min-height: var(--hit); padding: 0 14px; border: 0; border-radius: var(--r-pill);
   background: none; font-size: 13.5px; font-weight: 600; color: var(--text-muted); cursor: pointer;
 }
 .mode .icon { width: 17px; height: 17px; }
 .mode.is-on { background: var(--accent); color: var(--accent-contrast); box-shadow: var(--shadow); }
-@media (pointer: coarse) { .mode { min-height: var(--hit); } }
 @media (max-width: 380px) { .mode { padding: 0 10px; } }
 
 .game-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px 24px; align-items: start; }
