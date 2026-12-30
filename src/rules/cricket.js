@@ -9,7 +9,7 @@
 
 export const NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 // a guard against endless innings in saved matches; a real innings never comes near it
-export const MAX_BALLS = 200;
+export const MAX_BALLS = 1000;
 
 export const isNumber = (n) => Number.isInteger(n) && n >= 1 && n <= 10;
 

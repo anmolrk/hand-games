@@ -85,7 +85,7 @@ test('impossible cricket records are refused', () => {
   assert.throws(() => replayRecord({ ...good, p1: good.p1.replace(/[BF]/, ''), p2: good.p2.replace(/[BF]/, '') }));
   assert.throws(() => replayRecord({ ...good, p1: good.p1 + '1', p2: good.p2 + '2' }));
   assert.throws(() => replayRecord({ ...good, p1: good.p1 + '0', p2: good.p2 + '0' }));
-  assert.throws(() => replayRecord({ ...good, p1: good.p1 + '1'.repeat(500), p2: good.p2 + '2'.repeat(500) }), /long/);
+  assert.throws(() => replayRecord({ ...good, p1: good.p1 + '1'.repeat(2100), p2: good.p2 + '2'.repeat(2100) }), /long/);
 });
 
 test('day is only the date', () => {
