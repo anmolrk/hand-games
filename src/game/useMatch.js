@@ -53,6 +53,7 @@ function emptyView(game) {
     record: null,
     lastBalls: [],
     banner: null, // after the toss, for TOSS_MS: { won, youBat }
+    paused: null, // the tab was hidden, the camera or the microphone stopped: the line that says so
   };
 }
 
@@ -91,6 +92,8 @@ export function useMatch(game, { mode, inputReady = true, waitText = '' }) {
   // a quick player's number, pressed during the result: used for the next ball, after its seal
   const queued = useRef(null);
   const counted = useRef(new Set()); // the rounds of this match that had a count
+  const paused = useRef(false);
+  const held = useRef(null); // the result's pause, held while paused: its fn
 
   const set = useCallback((patch) => {
     v.current = { ...v.current, ...(typeof patch === 'function' ? patch(v.current) : patch) };
@@ -104,13 +107,17 @@ export function useMatch(game, { mode, inputReady = true, waitText = '' }) {
   // the pause after a result: skip() runs fn at once. toRound: fn starts the next round.
   const afterResult = useCallback((ms, fn, toRound) => {
     const p = { fn, toRound, timer: null };
-    p.timer = setTimeout(() => { timers.current.delete(p.timer); if (pending.current === p) pending.current = null; fn(); }, ms);
+    p.timer = setTimeout(() => {
+      timers.current.delete(p.timer);
+      if (pending.current === p) pending.current = null;
+      if (paused.current) held.current = fn; else fn(); // paused: it waits for Continue
+    }, ms);
     timers.current.add(p.timer);
     pending.current = p;
   }, []);
   const skip = useCallback(() => {
     const p = pending.current;
-    if (!p) return false;
+    if (!p || paused.current) return false;
     pending.current = null;
     clearTimeout(p.timer);
     timers.current.delete(p.timer);
@@ -126,7 +133,7 @@ export function useMatch(game, { mode, inputReady = true, waitText = '' }) {
 
   // "3, 2, 1, show" for the camera and the voice; the gate is already open, so a tap always works
   const countdown = useCallback((my) => {
-    if (modeRef.current === 'tap' || counting.current) return; // one count at a time
+    if (modeRef.current === 'tap' || counting.current || paused.current) return; // one count at a time
     if (!readyRef.current) {
       waitingCount.current = my;
       if (waitRef.current) set({ message: waitRef.current });
@@ -146,7 +153,7 @@ export function useMatch(game, { mode, inputReady = true, waitText = '' }) {
     const beat = steps.length > 2 ? BEAT : SHORT_BEAT;
     // the same rhythm with reduced motion: it is time, not movement
     steps.forEach((c, i) => later(i * beat, () => {
-      if (token.current !== my || !gate.current.open) { counting.current = false; return; }
+      if (token.current !== my || !gate.current.open || paused.current) { counting.current = false; return; }
       play(c === 'show' ? 'show' : 'tick');
       setRound({ countdown: c, reading: c === 'show' }); // the ask stays until the round ends
       if (c !== 'show') buzz(15);
@@ -291,7 +298,12 @@ export function useMatch(game, { mode, inputReady = true, waitText = '' }) {
 
   const live = {
     /** Your move from any input. Returns true if it counted. */
-    offer: (move, source) => gate.current.offer(move, source),
+    offer: (move, source) => {
+      const ok = gate.current.offer(move, source);
+      // a move during a pause (a tap on a number): the game goes on
+      if (ok && paused.current) { paused.current = false; held.current = null; set({ paused: null }); }
+      return ok;
+    },
     /**
      * A key pressed while the round is not open for it (its result shows, or the computer is still
      * sealing): it counts for the next ball, after that ball's seal. Returns true if kept.
@@ -310,6 +322,28 @@ export function useMatch(game, { mode, inputReady = true, waitText = '' }) {
     },
     /** Cut the result's pause short (any key or tap). */
     skip: () => skip(),
+    /**
+     * Pause: the tab was hidden, or the camera or the microphone stopped. The count and the reading
+     * stop; the round, its seal and the score stay. why: the one line that says what happened.
+     */
+    pause: (why) => {
+      if (paused.current) { set({ paused: why, message: why }); return; }
+      paused.current = true;
+      counting.current = false;
+      if (pending.current) { clearTimeout(pending.current.timer); timers.current.delete(pending.current.timer); held.current = pending.current.fn; pending.current = null; }
+      setRound({ countdown: null, reading: false });
+      set({ paused: why, message: why });
+    },
+    /** Go on after a pause: the held result goes on, a waiting round counts again. */
+    resume: () => {
+      if (!paused.current) return;
+      paused.current = false;
+      set({ paused: null, message: '' });
+      const fn = held.current;
+      held.current = null;
+      if (fn) { later(400, fn); return; }
+      if (gate.current.open) countdown(token.current);
+    },
     /** The camera or the voice was not sure: say why, count down again. Same round, same seal. */
     askAgain: (why) => {
       if (!gate.current.open) return;
@@ -336,6 +370,8 @@ export function useMatch(game, { mode, inputReady = true, waitText = '' }) {
       token.current++;
       clearTimers();
       counted.current = new Set();
+      paused.current = false;
+      held.current = null;
       gate.current.cancel();
       history.current = [];
       inputs.current = { show: 0, say: 0, tap: 0 };

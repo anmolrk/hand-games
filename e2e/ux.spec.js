@@ -620,3 +620,124 @@ test('part 8: less to read: one line for what it expected, "Show me why" for the
   await expect(page.getByRole('button', { name: 'Forget me' })).toBeVisible();
   await expect(page.locator('.more-menu')).toContainText('stays in this browser');
 });
+
+const runs = (page) => page.locator('.board-cells div').first().locator('dd').textContent();
+const hide = (page, hidden) => page.evaluate((h) => {
+  Object.defineProperty(document, 'hidden', { value: h, configurable: true });
+  Object.defineProperty(document, 'visibilityState', { value: h ? 'hidden' : 'visible', configurable: true });
+  document.dispatchEvent(new Event('visibilitychange'));
+}, hidden);
+async function camMatch(page) {
+  await fakeDevices(page);
+  await openCricket(page);
+  await mode(page, 'Show');
+  await startCam(page);
+  await page.waitForTimeout(600);
+  await page.keyboard.press('1');
+  await page.locator('.count.is-show').waitFor({ timeout: 10000 });
+  await showSign(page, 7);
+  await expect(page.locator('.status')).toHaveText(/You showed 7/, { timeout: 10000 });
+  await setHands(page);
+  await turn(page);
+}
+
+test('part 9: a hidden tab (or a locked phone) pauses; Continue goes on, the score stays', async ({ page }) => {
+  const errors = watchErrors(page);
+  await camMatch(page);
+  await page.locator('.count').waitFor({ timeout: 10000 });
+  const before = await page.locator('.board').textContent();
+  await hide(page, true);
+  await hide(page, false);
+  await expect(page.locator('.pause-line')).toHaveText('Paused while you were away from the page. Your score is kept.');
+  await expect(page.locator('.status')).toHaveText(/Paused while you were away/);
+  await expect(page.getByRole('button', { name: 'Play by tap' })).toBeVisible();
+  await expect(page.locator('.count')).toHaveCount(0);
+  await page.waitForTimeout(2500); // nothing goes on by itself
+  await expect(page.locator('.pause')).toBeVisible();
+  expect(await page.locator('.board').textContent()).toBe(before);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.locator('.pause')).toHaveCount(0);
+  await page.locator('.count.is-show').waitFor({ timeout: 10000 });
+  const n = await moves(page);
+  await showSign(page, 3);
+  await expect.poll(() => moves(page), { timeout: 10000 }).toBe(n + 1);
+  errors.check();
+});
+
+test('part 9: the camera pulled out: pause; Play by tap keeps the score and plays on', async ({ page }) => {
+  await camMatch(page);
+  const before = await page.locator('.board').textContent();
+  await page.evaluate(() => window.__camStream.getVideoTracks()[0].dispatchEvent(new Event('ended')));
+  await expect(page.locator('.pause-line')).toHaveText(/The camera stopped/);
+  expect(await page.locator('.board').textContent()).toBe(before);
+  await page.getByRole('button', { name: 'Play by tap' }).click();
+  await expect(page.getByRole('radio', { name: 'Tap' })).toBeChecked();
+  await expect(page.locator('.pause')).toHaveCount(0);
+  expect(await page.locator('.board').textContent()).toBe(before);
+  await turn(page);
+  const n = await moves(page);
+  await page.keyboard.press('4');
+  await expect.poll(() => moves(page)).toBe(n + 1);
+});
+
+test('part 9: a microphone error: pause; Continue asks for the microphone again and listens', async ({ page }) => {
+  await fakeDevices(page);
+  await openCricket(page);
+  await mode(page, 'Say');
+  await page.evaluate(() => { window.__sayQueue = ['odd', 'five']; window.__say = ''; });
+  await page.getByRole('button', { name: 'Play with my voice' }).click();
+  await expect(page.locator('.status')).toHaveText(/You showed 5/, { timeout: 15000 });
+  await turn(page);
+  await page.evaluate(() => { window.__sayError = 'audio-capture'; });
+  await expect(page.locator('.pause-line')).toHaveText('The microphone stopped working. Your score is kept.', { timeout: 15000 });
+  const asked = await page.evaluate(() => window.__asked.length);
+  await page.evaluate(() => { window.__sayError = null; window.__say = 'three'; });
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect.poll(() => page.evaluate(() => window.__asked.length)).toBe(asked + 1);
+  const n = await moves(page);
+  await expect.poll(() => moves(page), { timeout: 15000 }).toBe(n + 1);
+});
+
+test('part 9: changing Show, Say or Tap mid-match keeps the score; the way of playing and the sound are kept, the camera never starts by itself', async ({ page }) => {
+  await fakeDevices(page);
+  await openCricket(page);
+  await page.keyboard.press('Enter');
+  await turn(page);
+  await page.keyboard.press('5');
+  for (let i = 0; i < 3; i++) { if ((await turn(page)) === 'over') break; await page.keyboard.press(String(i + 6)); await page.waitForTimeout(100); }
+  await turn(page);
+  const before = await page.locator('.board').textContent();
+  await mode(page, 'Show');
+  await mode(page, 'Say');
+  await mode(page, 'Tap');
+  expect(await page.locator('.board').textContent()).toBe(before);
+  // the sound off and Say, kept for the next visit
+  await mode(page, 'Say');
+  await page.keyboard.press('m');
+  await page.goto('./');
+  await page.getByRole('button', { name: /Snake Water Gun/ }).click();
+  await expect(page.getByRole('radio', { name: 'Say' })).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Sound off' })).toBeVisible();
+  await page.getByRole('button', { name: /^First to 3/ }).click();
+  await expect(page.getByRole('button', { name: 'Play with my voice' })).toBeVisible();
+  await page.waitForTimeout(800);
+  expect(await page.evaluate(() => window.__asked)).toEqual([]); // nothing asked for by itself
+  // the camera too: remembered, but only started by its tap
+  await mode(page, 'Show');
+  await page.goto('./?play=sps');
+  await expect(page.getByRole('radio', { name: 'Show' })).toBeChecked();
+  await page.getByRole('button', { name: /^First to 3/ }).click();
+  await expect(page.getByRole('button', { name: 'Play with my hand' })).toBeVisible();
+  await page.waitForTimeout(800);
+  expect(await page.evaluate(() => window.__asked)).toEqual([]);
+});
+
+test('part 9: the camera permission taken away mid-match: pause, and the score stays', async ({ page }) => {
+  await camMatch(page);
+  const before = await page.locator('.board').textContent();
+  await page.evaluate(() => window.__camPerm.revoke());
+  await expect(page.locator('.pause-line')).toHaveText(/The camera stopped: it was unplugged, or its permission was taken away/);
+  expect(await page.locator('.board').textContent()).toBe(before);
+  await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Play by tap' })).toBeVisible();
+});

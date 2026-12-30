@@ -51,6 +51,13 @@ export async function fakeDevices(page, o = {}) {
       window.__camStream = s;
       return s;
     };
+    // the camera's permission, so a test can take it away: window.__camPerm.revoke()
+    const perm = { state: 'granted', onchange: null, revoke() { this.state = 'denied'; this.onchange?.(); } };
+    window.__camPerm = perm;
+    if (navigator.permissions) {
+      const q = navigator.permissions.query.bind(navigator.permissions);
+      navigator.permissions.query = (d) => (d?.name === 'camera' ? Promise.resolve(perm) : q(d));
+    }
     // WebKit keeps its own method on the instance: replace it on the prototype too
     if (window.MediaDevices) Object.defineProperty(MediaDevices.prototype, 'getUserMedia', { value: fakeGet, configurable: true, writable: true });
     if (navigator.mediaDevices) Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: fakeGet, configurable: true, writable: true });

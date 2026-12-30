@@ -27,6 +27,19 @@ import { CHOICES, createChoiceReader, parseChoice, signText } from '../game/choi
 import Icon from './Icon.jsx';
 
 const OWN_KEYS = 'input, select, textarea, [contenteditable]';
+const MODE_KEY = 'hand-games:mode';
+function readMode(canShow, canSay) {
+  let m = null;
+  try { m = localStorage.getItem(MODE_KEY); } catch { /* private */ }
+  return (m === 'show' && canShow) || (m === 'say' && canSay) ? m : 'tap';
+}
+// a pause: what happened, in one line; the score stays
+const PAUSE = {
+  hidden: 'Paused while you were away from the page. Your score is kept.',
+  camera: 'The camera stopped: it was unplugged, or its permission was taken away. Your score is kept.',
+  mic: 'The microphone stopped working. Your score is kept.',
+  micDenied: 'The microphone is no longer allowed. Your score is kept.',
+};
 const CONFIRM_MS = 700; // how long a sign read by the camera shows before it counts
 // on a computer: a tip under the buttons until three moves were made by key (on this device)
 const KEY_MOVES = 'hand-games:keymoves';
@@ -51,7 +64,12 @@ const WAIT_VOICE = {
 export default function GameScreen({ game, onBack }) {
   const cat = CATALOG[game];
   const reduced = useReducedMotion();
-  const [mode, setMode] = useState('tap');
+  // the last way of playing and the sound are kept on this device; the camera and the microphone
+  // still start only after their clearly named tap
+  const canSay = speechSupported();
+  const canShow = cameraSupported();
+  const [mode, setModeState] = useState(() => readMode(canShow, canSay));
+  const setMode = useCallback((m) => { setModeState(m); try { localStorage.setItem(MODE_KEY, m); } catch { /* private */ } }, []);
   const [lang, setLang] = useState('en');
   const [muted, setMutedState] = useState(isMuted);
   const cam = useCamera();
@@ -62,14 +80,12 @@ export default function GameScreen({ game, onBack }) {
   const waitText = mode === 'show' ? (setup.active ? `${setup.text} Or skip.` : WAIT_CAM[cam.status] ?? '') : mode === 'say' ? WAIT_VOICE[voice.status] ?? '' : '';
   const { view, actions, gateOpen } = useMatch(game, { mode, inputReady, waitText });
   const { stage, round, reveal, rules } = view;
-  const canSay = speechSupported();
-  const canShow = cameraSupported();
   const inRound = stage === 'round' && round && round.phase === 'ready' && !!round.sealHash;
   const reading = !!round?.reading && inRound;
 
   useEffect(() => onMuted(setMutedState), []);
 
-  const tap = useCallback((m) => actions.offer(m, 'tap'), [actions]);
+  const tap = useCallback((m) => { if (actions.offer(m, 'tap')) setPauseWhy(null); }, [actions]);
   const onSay = useCallback((m) => actions.offer(m, 'say'), [actions]);
   const askAgain = useCallback((why) => actions.askAgain(why), [actions]);
 
@@ -107,6 +123,35 @@ export default function GameScreen({ game, onBack }) {
   useEffect(() => { if (!inRound && confirm !== null) { clearTimeout(confirmTimer.current); setConfirm(null); } }, [inRound, confirm]);
   useEffect(() => () => clearTimeout(confirmTimer.current), []);
   useEffect(() => { if (mode !== 'show') setMisses(0); }, [mode]);
+
+  // nothing breaks: the tab hidden or the phone locked, the camera pulled out or its permission taken
+  // away, a microphone error: pause, say what happened, offer Continue and Play by tap
+  const [pauseWhy, setPauseWhy] = useState(null);
+  const pause = useCallback((why) => {
+    clearTimeout(confirmTimer.current); confirmTimer.current = null; setConfirm(null);
+    setPauseWhy(why);
+    actions.pause(PAUSE[why]);
+  }, [actions]);
+  const live = stage === 'round';
+  useEffect(() => {
+    const onVis = () => { if (document.hidden && live) pause('hidden'); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [live, pause]);
+  useEffect(() => { if (live && mode === 'show' && cam.status === 'lost') pause('camera'); }, [live, mode, cam.status, pause]);
+  const voiceWas = useRef(voice.status);
+  useEffect(() => {
+    const was = voiceWas.current;
+    voiceWas.current = voice.status;
+    if (live && mode === 'say' && was === 'on' && (voice.status === 'lost' || voice.status === 'denied')) pause(voice.status === 'denied' ? 'micDenied' : 'mic');
+  }, [live, mode, voice.status, pause]);
+  const goOn = useCallback(() => {
+    if (pauseWhy === 'camera' && mode === 'show') cam.allow();
+    if ((pauseWhy === 'mic' || pauseWhy === 'micDenied') && mode === 'say') voice.allow();
+    setPauseWhy(null);
+    actions.resume();
+  }, [actions, cam, mode, pauseWhy, voice]);
+  const byTap = useCallback(() => { setMode('tap'); setPauseWhy(null); actions.resume(); }, [actions, setMode]);
 
   // the choices around the balls, hands free: a sign, a word, a key or a tap
   const choiceStage = stage === 'call' || stage === 'choose' || stage === 'setup' || stage === 'over' ? stage : null;
@@ -183,7 +228,7 @@ export default function GameScreen({ game, onBack }) {
         // a focused button, link or switch does its own Enter
         if (e.target.closest?.('button, a, summary, [role="radio"]')) return;
         // the camera's or the microphone's start first (after C or V), then the step's main choice
-        const main = [...document.querySelectorAll('.game .cam--off [data-main], .game [data-main]')].find((b) => b.offsetParent && !b.disabled);
+        const main = [...document.querySelectorAll('.game .pause [data-main], .game .cam--off [data-main], .game [data-main]')].find((b) => b.offsetParent && !b.disabled);
         if (main) { e.preventDefault(); main.click(); return; }
         if (actions.skip()) e.preventDefault();
         return;
@@ -265,6 +310,15 @@ export default function GameScreen({ game, onBack }) {
               <div className="arena-top">
                 <Envelope hash={round.sealHash} open={round.phase === 'result' && !!reveal} />
                 {!camShown && countEl}
+              </div>
+            )}
+            {view.paused && (
+              <div className="pause" role="group" aria-label="Paused">
+                <p className="pause-line">{view.paused}</p>
+                <div className="step-btns">
+                  <button type="button" className="btn btn--primary" data-main onClick={goOn} autoFocus>Continue</button>
+                  {mode !== 'tap' && <button type="button" className="btn btn--line" onClick={byTap}>Play by tap</button>}
+                </div>
               </div>
             )}
             {/* the camera takes the place of your drawn hand; the count is over it */}

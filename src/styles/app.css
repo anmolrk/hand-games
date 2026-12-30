@@ -785,3 +785,7 @@ html.is-hidden *, html.is-hidden *::before, html.is-hidden *::after { animation-
 .more summary::-webkit-details-marker { display: none; }
 .more summary { list-style: none; }
 .more-menu { display: grid; gap: 10px; justify-items: start; margin-top: 6px; padding: 12px; max-width: 320px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow); }
+
+/* a pause: one line and two buttons, over the scene; the score stays */
+.pause { position: absolute; inset: 0; z-index: 5; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 16px; text-align: center; background: color-mix(in srgb, var(--surface) 88%, transparent); }
+.pause-line { max-width: 34ch; font-weight: 600; color: var(--heading); }

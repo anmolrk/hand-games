@@ -10,8 +10,9 @@ export function CameraPrompt({ onAllow, status }) {
     <div className="cam cam--off">
       {status === 'denied' && <p className="msg msg--error" role="alert">The camera is not allowed. You can allow it in the browser&apos;s settings, or play by tap.</p>}
       {status === 'failed' && <p className="msg msg--error" role="alert">The camera or the hand model could not start. Tap still works.</p>}
+      {status === 'lost' && <p className="msg msg--error" role="alert">The camera stopped. Start it again, or play by tap.</p>}
       <p className="cam-line">The picture stays on this device. Only the 21 points of your hand are read, here in your browser.</p>
-      <button type="button" className="btn btn--primary" data-main onClick={onAllow}>{status === 'denied' || status === 'failed' ? 'Try the camera again' : 'Play with my hand'}</button>
+      <button type="button" className="btn btn--primary" data-main onClick={onAllow}>{status === 'denied' || status === 'failed' || status === 'lost' ? 'Try the camera again' : 'Play with my hand'}</button>
       <p className="cam-small">About 12 MB to download once. Tap always works too.</p>
     </div>
   );
