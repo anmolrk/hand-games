@@ -225,3 +225,88 @@ test('part 3: on a computer the camera picture is in the scene, beside the compu
   expect(cam.y + cam.height).toBeLessThanOrEqual(arena.y + arena.height + 1);
   expect(cam.x + cam.width).toBeLessThan(cpu.x);
 });
+
+test('part 4: hands free with the camera: the toss call, bat or bowl, every ball, and thumbs up for the next match', async ({ page }) => {
+  test.setTimeout(240000);
+  const errors = watchErrors(page);
+  await fakeDevices(page);
+  await openCricket(page);
+  await mode(page, 'Show');
+  // the camera can start before the toss
+  await startCam(page);
+  await expect(page.getByRole('button', { name: /^Odd/ })).toContainText('1 finger');
+  await expect(page.getByRole('button', { name: /^Even/ })).toContainText('2 fingers');
+  await page.waitForTimeout(600); // a sign must be new: not held from before the choice appeared
+  await showSign(page, 1);
+  await expect(page.locator('.status')).toHaveText('You called odd.', { timeout: 8000 });
+  // the toss ball: show 1 (sum with the computer decides)
+  await expect(page.locator('.count.is-show')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('.status')).toHaveText(/You showed 1/, { timeout: 10000 });
+  // if we won the toss: the 1 still held does not choose; hand away, then 2 fingers is bowl
+  const chose = await page.getByRole('heading', { name: /Bat or bowl/ }).waitFor({ timeout: 4000 }).then(() => true, () => false);
+  if (chose) {
+    await expect(page.getByRole('button', { name: /^Bat first/ })).toContainText('1 finger');
+    await page.waitForTimeout(1500);
+    await expect(page.getByRole('heading', { name: /Bat or bowl/ })).toBeVisible(); // the held 1 did not count
+    await setHands(page);
+    await page.waitForTimeout(400);
+    await showSign(page, 2);
+    await expect(page.locator('.status')).toHaveText(/chose to bowl/, { timeout: 8000 });
+  }
+  // the match: a new number on every "show", until the end
+  const again = page.getByRole('button', { name: /Play again/ });
+  for (let i = 0; i < 300 && !(await again.isVisible()); i++) {
+    const next = await Promise.race([
+      page.locator('.count.is-show').waitFor({ timeout: 15000 }).then(() => 'show'),
+      again.waitFor({ timeout: 15000 }).then(() => 'over'),
+    ]).catch(() => 'none');
+    if (next !== 'show') continue;
+    await showSign(page, [3, 7, 1, 9, 4, 10, 2, 8, 6, 5][i % 10]);
+    await page.locator('.count.is-show').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
+  }
+  await expect(again).toBeVisible({ timeout: 20000 });
+  await expect(page.getByRole('button', { name: /Play again/ })).toContainText('thumbs up');
+  await setHands(page);
+  await page.waitForTimeout(600);
+  await showSign(page, 'up');
+  await expect(page.getByRole('heading', { name: /odd or even/ })).toBeVisible({ timeout: 8000 });
+  errors.check();
+});
+
+test('part 4: first to 3, 5 or 10 by sign; by voice "odd", "bowling", "तीन" and "फिर से"', async ({ page }) => {
+  test.setTimeout(240000);
+  await fakeDevices(page);
+  await page.goto('./');
+  await page.getByRole('button', { name: /Stone Paper Scissors/ }).click();
+  await expect(page.getByRole('button', { name: /^First to 3/ })).toContainText('3 fingers');
+  await expect(page.getByRole('button', { name: /^First to 10/ })).toContainText('fist');
+  await mode(page, 'Show');
+  await startCam(page);
+  await page.waitForTimeout(1200);
+  await showSign(page, 3);
+  await expect(page.locator('.board')).toContainText('First to 3', { timeout: 8000 });
+  // voice, in cricket
+  await page.getByRole('button', { name: 'All games' }).click();
+  await page.getByRole('button', { name: /Hand Cricket/ }).click();
+  await mode(page, 'Say');
+  // "odd" for the call, "four" for the toss ball, "bowling" if we won the toss, then "four" for every ball
+  await page.evaluate(() => { window.__sayQueue = ['odd', 'four', 'bowling']; window.__say = 'four'; });
+  await page.getByRole('button', { name: 'Play with my voice' }).click();
+  await expect(page.locator('.board')).toContainText(/You bat|Computer bats/, { timeout: 20000 });
+  const tossLine = await page.evaluate(() => [...document.querySelectorAll('.status')].map((e) => e.textContent).join(' '));
+  expect(tossLine).not.toContain('Bat or bowl');
+  expect(await page.evaluate(() => window.__sayQueue.length)).toBeLessThanOrEqual(1);
+  // the computer chose, or we said "bowling"
+  const youBowl = await page.locator('.board').textContent();
+  if (await page.evaluate(() => window.__sayQueue.length === 0)) expect(youBowl).toContain('Computer bats');
+  // Hindi: "फिर से" for the next match
+  await page.getByRole('button', { name: 'All games' }).click();
+  await page.getByRole('button', { name: /Stone Paper Scissors/ }).click();
+  await mode(page, 'Say');
+  await page.evaluate(() => { window.__sayQueue = ['तीन']; window.__say = 'stone'; });
+  await page.getByRole('button', { name: 'Play with my voice' }).click();
+  await expect(page.locator('.board')).toContainText('First to 3', { timeout: 10000 });
+  await expect(page.getByRole('button', { name: /Play again/ })).toBeVisible({ timeout: 60000 });
+  await page.evaluate(() => { window.__sayQueue = ['फिर से']; });
+  await expect(page.getByRole('heading', { name: /First to how many/ })).toBeVisible({ timeout: 10000 });
+});

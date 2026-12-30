@@ -54,13 +54,13 @@ export async function fakeDevices(page, o = {}) {
     // WebKit keeps its own method on the instance: replace it on the prototype too
     if (window.MediaDevices) Object.defineProperty(MediaDevices.prototype, 'getUserMedia', { value: fakeGet, configurable: true, writable: true });
     if (navigator.mediaDevices) Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: fakeGet, configurable: true, writable: true });
-    // speech: hears window.__say (a string) a moment after it starts; nothing when it is empty
+    // speech: hears the next of window.__sayQueue, else window.__say, a moment after it starts
     class FakeRecognition {
       start() {
         window.__listening = true;
         this._t = setTimeout(() => {
           window.__listening = false;
-          const text = window.__say;
+          const text = window.__sayQueue?.length ? window.__sayQueue.shift() : window.__say;
           if (window.__sayError) { this.onerror?.({ error: window.__sayError }); this.onend?.(); return; }
           if (text) {
             const alt = { transcript: text, confidence: 0.9 };

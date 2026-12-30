@@ -43,7 +43,7 @@ export function SealCheck({ game, seals }) {
   );
 }
 
-export default function MatchEnd({ game, view, onAgain }) {
+export default function MatchEnd({ game, view, onAgain, hint = null }) {
   return (
     <section className="card end" aria-labelledby="end-title">
       <h2 id="end-title" className="end-title">{view.message}</h2>
@@ -51,7 +51,7 @@ export default function MatchEnd({ game, view, onAgain }) {
       <ul className="notes">{view.notes.map((n) => <li key={n}>{n}</li>)}</ul>
       <SealCheck game={game} seals={view.seals} />
       <div className="end-actions">
-        <button type="button" className="btn btn--primary" onClick={onAgain} autoFocus>Play again</button>
+        <button type="button" className="btn btn--primary choice" onClick={onAgain} autoFocus data-main><span className="choice-label">Play again</span>{hint}</button>
       </div>
     </section>
   );

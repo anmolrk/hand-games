@@ -21,6 +21,8 @@ import { CameraPrompt, CameraWindow } from './CameraView.jsx';
 import ListenView, { VoicePrompt, useVoice } from './ListenView.jsx';
 import SignGuide from './SignGuide.jsx';
 import HandSetup, { useHandSetup } from './HandSetup.jsx';
+import Hand, { shapeOf } from './Hand.jsx';
+import { CHOICES, createChoiceReader, parseChoice, signText } from '../game/choices.js';
 import Icon from './Icon.jsx';
 
 const OWN_KEYS = 'input, select, textarea, [contenteditable]';
@@ -72,10 +74,42 @@ export default function GameScreen({ game, onBack }) {
   const [seen, setSeen] = useState(null);
   const readingRef = useRef(false);
   useEffect(() => { readingRef.current = reading; if (reading) show.current.start(); }, [reading]);
+  // the choices around the balls, hands free: a sign, a word, a key or a tap
+  const choiceStage = stage === 'call' || stage === 'choose' || stage === 'setup' || stage === 'over' ? stage : null;
+  const [picked, setPicked] = useState(null);
+  const choosing = useRef(false);
+  useEffect(() => { choosing.current = false; setPicked(null); }, [choiceStage]);
+  const pickChoice = useCallback((id, by = 'tap') => {
+    if (choosing.current) return;
+    choosing.current = true;
+    setPicked(id);
+    const act = () => {
+      if (stage === 'call') actions.call(id);
+      else if (stage === 'choose') actions.choose(id);
+      else if (stage === 'setup') actions.startThreeSign(id);
+      else if (stage === 'over') actions.again();
+    };
+    // read by the camera or the voice: a short moment to see what was read, then it counts
+    if (by === 'tap') act(); else setTimeout(act, 350);
+  }, [actions, stage]);
+  const pickSaid = useCallback((id) => pickChoice(id, 'say'), [pickChoice]);
+  const handsFree = mode === 'show' ? (cam.ready && setup.done ? 'show' : null) : mode === 'say' && voice.ready ? 'say' : null;
+  const choiceRead = useRef(null);
+  useEffect(() => { choiceRead.current = choiceStage && handsFree === 'show' ? createChoiceReader(choiceStage) : null; }, [choiceStage, handsFree]);
+  const [listenAgain, setListenAgain] = useState(0);
+  const choiceUnsure = useCallback(() => setTimeout(() => setListenAgain((n) => n + 1), 600), []);
+  const choiceLabel = useCallback((id) => labelOfChoice(stage, id), [stage]);
+  const choiceParse = useCallback((texts) => parseChoice(texts, stage), [stage]);
+
   useLooks(cam, (look) => {
     const now = liveRead.current.push(look);
     const next = now.value != null ? { label: cat.label(now.value), sure: now.sure } : look.hand ? { label: '?', sure: null } : null;
     setSeen((old) => (old?.label === next?.label && old?.sure === next?.sure ? old : next));
+    if (choiceRead.current && !choosing.current) {
+      const id = choiceRead.current.push(look);
+      if (id !== null) pickChoice(id, 'show');
+      return;
+    }
     if (mode !== 'show' || !readingRef.current) return;
     const r = show.current.push(look);
     if (r.move != null) { readingRef.current = false; actions.offer(r.move, 'show'); }
@@ -88,14 +122,16 @@ export default function GameScreen({ game, onBack }) {
     const onKey = (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.(OWN_KEYS)) return;
       const k = e.key.toLowerCase();
-      if (stage === 'call' && (k === 'o' || k === 'e')) { actions.call(k === 'o' ? 'odd' : 'even'); return; }
-      if (stage === 'choose' && (k === 'b' || k === 'f')) { actions.choose(k === 'b' ? 'bat' : 'bowl'); return; }
+      if (stage === 'call' && (k === 'o' || k === 'e')) { pickChoice(k === 'o' ? 'odd' : 'even'); return; }
+      if (stage === 'choose' && (k === 'b' || k === 'f')) { pickChoice(k === 'b' ? 'bat' : 'bowl'); return; }
+      const choice = choiceStage && choiceStage !== 'over' && CHOICES[choiceStage].find((o) => o.key === k);
+      if (choice) { e.preventDefault(); pickChoice(choice.id); return; }
       const move = cat.keys[k];
       if (move !== undefined && gateOpen()) { e.preventDefault(); actions.offer(move, 'tap'); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [actions, cat, gateOpen, stage]);
+  }, [actions, cat, gateOpen, stage, choiceStage, pickChoice]);
 
   const revealKey = reveal ? { ...reveal, key: view.seals.length } : null;
   const camShown = mode === 'show' && cam.allowed && cam.status !== 'denied' && cam.status !== 'failed' && cam.status !== 'lost';
@@ -175,8 +211,9 @@ export default function GameScreen({ game, onBack }) {
             <div className="card step">
               <h2 className="card-title">First to how many points?</h2>
               <div className="step-btns">
-                {FIRST_TO.map((n) => <button key={n} type="button" className={`btn ${n === 5 ? 'btn--primary' : 'btn--line'}`} onClick={() => actions.startThreeSign(n)} autoFocus={n === 5}>First to {n}</button>)}
+                {FIRST_TO.map((n) => <Choice key={n} o={byId('setup', n)} label={`First to ${n}`} primary={n === 5} picked={picked} onPick={pickChoice} />)}
               </div>
+              <HandsFreeNote how={handsFree} />
             </div>
           )}
           {stage === 'call' && (
@@ -184,24 +221,28 @@ export default function GameScreen({ game, onBack }) {
               <h2 className="card-title">The toss: odd or even?</h2>
               <p className="step-note">Then both show 1 to 10. The sum decides who wins the toss.</p>
               <div className="step-btns">
-                <button type="button" className="btn btn--primary" onClick={() => actions.call('odd')} autoFocus>Odd <kbd aria-hidden="true">O</kbd></button>
-                <button type="button" className="btn btn--line" onClick={() => actions.call('even')}>Even <kbd aria-hidden="true">E</kbd></button>
+                <Choice o={byId('call', 'odd')} label="Odd" primary picked={picked} onPick={pickChoice} />
+                <Choice o={byId('call', 'even')} label="Even" picked={picked} onPick={pickChoice} />
               </div>
+              <HandsFreeNote how={handsFree} />
             </div>
           )}
           {stage === 'choose' && (
             <div className="card step">
               <h2 className="card-title">You won the toss. Bat or bowl?</h2>
               <div className="step-btns">
-                <button type="button" className="btn btn--primary" onClick={() => actions.choose('bat')} autoFocus>Bat first <kbd aria-hidden="true">B</kbd></button>
-                <button type="button" className="btn btn--line" onClick={() => actions.choose('bowl')}>Bowl first <kbd aria-hidden="true">F</kbd></button>
+                <Choice o={byId('choose', 'bat')} label="Bat first" primary picked={picked} onPick={pickChoice} />
+                <Choice o={byId('choose', 'bowl')} label="Bowl first" picked={picked} onPick={pickChoice} />
               </div>
+              <HandsFreeNote how={handsFree} />
             </div>
           )}
 
-          {(stage === 'round' || prompt) && stage !== 'over' && (
+          {(stage === 'round' || prompt || handsFree === 'say') && (
             <div className="card input">
-              {mode === 'say' && voice.ready && <ListenView voice={voice} game={game} reading={reading} onMove={onSay} onUnsure={askAgain} lang={lang} />}
+              {mode === 'say' && voice.ready && (choiceStage
+                ? <ListenView key={`choice-${choiceStage}`} voice={voice} game={game} reading={!picked} again={listenAgain} onMove={pickSaid} onUnsure={choiceUnsure} lang={lang} parse={choiceParse} label={choiceLabel} hint={sayHint(stage)} />
+                : <ListenView voice={voice} game={game} reading={reading} onMove={onSay} onUnsure={askAgain} lang={lang} />)}
               {stage === 'round' && <TapPad game={game} enabled={inRound} onMove={tap} slim={slim} picked={round?.phase === 'result' ? reveal?.you : null} />}
               {/* the buttons first: they always work; the camera's or the microphone's start below them */}
               {prompt === 'cam' && <CameraPrompt status={cam.status} onAllow={cam.allow} />}
@@ -210,7 +251,7 @@ export default function GameScreen({ game, onBack }) {
             </div>
           )}
 
-          {stage === 'over' && <MatchEnd game={game} view={view} onAgain={actions.again} />}
+          {stage === 'over' && <MatchEnd game={game} view={view} onAgain={() => pickChoice('again')} hint={<SignHint sign={6} />} />}
           <Expected game={game} reveal={reveal} reads={view.reads} />
           <div className="tools">
             <SignGuide game={game} />
@@ -221,4 +262,36 @@ export default function GameScreen({ game, onBack }) {
       </div>
     </section>
   );
+}
+
+const byId = (stage, id) => CHOICES[stage].find((o) => o.id === id);
+function labelOfChoice(stage, id) {
+  if (stage === 'setup') return `First to ${id}`;
+  return { odd: 'Odd', even: 'Even', bat: 'Bat first', bowl: 'Bowl first', again: 'Play again' }[id] ?? String(id);
+}
+const sayHint = (stage) => ({ call: 'Say "odd" or "even".', choose: 'Say "bat" or "bowl".', setup: 'Say "three", "five" or "ten".', over: 'Say "play again".' })[stage];
+
+/** The sign for a choice, written next to it: a small drawn hand and its name. */
+export function SignHint({ sign }) {
+  return (
+    <span className="choice-sign">
+      <span className="choice-hand" aria-hidden="true"><Hand shape={shapeOf('cricket', sign)} who="you" /></span>
+      <span>{signText(sign)}</span>
+    </span>
+  );
+}
+
+function Choice({ o, label, primary = false, picked, onPick }) {
+  return (
+    <button type="button" className={`btn choice ${primary ? 'btn--primary' : 'btn--line'} ${picked === o.id ? 'is-picked' : ''}`} onClick={() => onPick(o.id)} autoFocus={primary} data-main={primary || undefined} aria-keyshortcuts={o.key}>
+      <span className="choice-label">{label}</span>
+      <SignHint sign={o.sign} />
+      <kbd aria-hidden="true">{o.key}</kbd>
+    </button>
+  );
+}
+
+function HandsFreeNote({ how }) {
+  if (!how) return null;
+  return <p className="step-note step-hands">{how === 'show' ? 'Show the sign to the camera, or tap.' : 'Say it, or tap.'}</p>;
 }

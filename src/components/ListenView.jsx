@@ -57,7 +57,7 @@ const privacyOf = (where) => (where === 'device'
  * Listens while `reading`. parse(texts) → { move, ... } turns words into an answer (default: a move
  * of the game); label(move) says it back.
  */
-export default function ListenView({ voice, game, reading, onMove, onUnsure, lang, parse, label, hint }) {
+export default function ListenView({ voice, game, reading, onMove, onUnsure, lang, parse, label, hint, again = 0 }) {
   const cat = CATALOG[game];
   const [where, setWhere] = useState(null);
   const [heard, setHeard] = useState(null);
@@ -92,7 +92,7 @@ export default function ListenView({ voice, game, reading, onMove, onUnsure, lan
     });
     return () => { over = true; l.stop(); setListening(false); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [voice.ready, reading, game, lang, where]);
+  }, [voice.ready, reading, game, lang, where, again]);
 
   return (
     <div className={`listen ${listening ? 'is-listening' : ''}`}>
