@@ -27,6 +27,7 @@ import { CHOICES, createChoiceReader, parseChoice, signText } from '../game/choi
 import Icon from './Icon.jsx';
 
 const OWN_KEYS = 'input, select, textarea, [contenteditable]';
+const CONFIRM_MS = 700; // how long a sign read by the camera shows before it counts
 // on a computer: a tip under the buttons until three moves were made by key (on this device)
 const KEY_MOVES = 'hand-games:keymoves';
 const readKeyMoves = () => { try { return Number(localStorage.getItem(KEY_MOVES)) || 0; } catch { return 0; } };
@@ -79,6 +80,34 @@ export default function GameScreen({ game, onBack }) {
   const [seen, setSeen] = useState(null);
   const readingRef = useRef(false);
   useEffect(() => { readingRef.current = reading; if (reading) show.current.start(); }, [reading]);
+  // a sign read by the camera shows big for CONFIRM_MS, with "Not my sign", before it counts; the
+  // computer's envelope stays closed meanwhile. Two wrong or unsure readings in a row: the buttons.
+  const [confirm, setConfirm] = useState(null); // the move read, while it can still be taken back
+  const confirmTimer = useRef(null);
+  const [misses, setMisses] = useState(0);
+  const missed = useCallback(() => setMisses((n) => n + 1), []);
+  const confirmRead = useCallback((move) => {
+    clearTimeout(confirmTimer.current);
+    setConfirm(move);
+    // it counts; the big sign stays until the result is there (no flash of the count between)
+    confirmTimer.current = setTimeout(() => {
+      confirmTimer.current = null;
+      if (actions.offer(move, 'show')) setMisses(0); else setConfirm(null);
+    }, CONFIRM_MS);
+  }, [actions]);
+  const notMine = useCallback(() => {
+    if (confirm === null || !confirmTimer.current) return false; // too late: it counted
+    clearTimeout(confirmTimer.current);
+    setConfirm(null);
+    missed();
+    askAgain('Sorry. Show it again.');
+    return true;
+  }, [askAgain, confirm, missed]);
+  // the round ended some other way (a tap): no confirm left over
+  useEffect(() => { if (!inRound && confirm !== null) { clearTimeout(confirmTimer.current); setConfirm(null); } }, [inRound, confirm]);
+  useEffect(() => () => clearTimeout(confirmTimer.current), []);
+  useEffect(() => { if (mode !== 'show') setMisses(0); }, [mode]);
+
   // the choices around the balls, hands free: a sign, a word, a key or a tap
   const choiceStage = stage === 'call' || stage === 'choose' || stage === 'setup' || stage === 'over' ? stage : null;
   const [picked, setPicked] = useState(null);
@@ -117,8 +146,8 @@ export default function GameScreen({ game, onBack }) {
     }
     if (mode !== 'show' || !readingRef.current) return;
     const r = show.current.push(look);
-    if (r.move != null) { readingRef.current = false; actions.offer(r.move, 'show'); }
-    else if (r.giveUp) { readingRef.current = false; askAgain(SAY_WHY[r.giveUp]); }
+    if (r.move != null) { readingRef.current = false; confirmRead(r.move); }
+    else if (r.giveUp) { readingRef.current = false; missed(); askAgain(SAY_WHY[r.giveUp]); }
   });
   const camOff = useCallback(() => { cam.off(); setMode('tap'); }, [cam]);
 
@@ -145,6 +174,7 @@ export default function GameScreen({ game, onBack }) {
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       if (k === '?') { e.preventDefault(); setKeysOpen(true); return; }
       if (k === 'Escape') { e.preventDefault(); back(); return; }
+      if (k === 'Backspace') { if (notMine()) e.preventDefault(); return; }
       if (k === 'm') { setMuted(!isMuted()); return; }
       if (k === 'c' && canShow) { setMode('show'); return; }
       if (k === 'v' && canSay) { setMode('say'); return; }
@@ -171,7 +201,7 @@ export default function GameScreen({ game, onBack }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [actions, back, canSay, canShow, cat, gateOpen, stage, choiceStage, pickChoice, press]);
+  }, [actions, back, canSay, canShow, cat, gateOpen, stage, choiceStage, pickChoice, press, notMine]);
 
   // a tap anywhere in the game cuts a result short (the buttons still do their own thing)
   const onTapSkip = useCallback((e) => { if (!e.target.closest?.('dialog')) actions.skip(); }, [actions]);
@@ -242,8 +272,14 @@ export default function GameScreen({ game, onBack }) {
               <div className="arena-cam">
                 <CameraWindow cam={cam} label={setup.active || up ? null : seen?.label} sure={seen?.sure} reading={reading} onOff={camOff}>
                   <HandSetup setup={setup} />
-                  {countEl}
+                  {confirm === null && countEl}
                   {up && <span className="cam-you" aria-hidden="true">You <strong>{cat.label(revealKey.you)}</strong></span>}
+                  {confirm !== null && (
+                    <div className="cam-confirm" role="status">
+                      <strong className="cam-confirm-move">You: {cat.label(confirm)}</strong>
+                      <button type="button" className="btn btn--sm cam-confirm-no" onClick={notMine} aria-keyshortcuts="Backspace">Not my sign <kbd aria-hidden="true">⌫</kbd></button>
+                    </div>
+                  )}
                 </CameraWindow>
               </div>
             )}
@@ -290,6 +326,7 @@ export default function GameScreen({ game, onBack }) {
               {mode === 'say' && voice.ready && (choiceStage
                 ? <ListenView key={`choice-${choiceStage}`} voice={voice} game={game} reading={!picked} again={listenAgain} onMove={pickSaid} onUnsure={choiceUnsure} lang={lang} parse={choiceParse} label={choiceLabel} hint={sayHint(stage)} />
                 : <ListenView voice={voice} game={game} reading={reading} onMove={onSay} onUnsure={askAgain} lang={lang} />)}
+              {stage === 'round' && mode === 'show' && misses >= 2 && <p className="pad-invite" role="status">The camera finds your hand hard to read just now. Tap your number here: it counts just the same.</p>}
               {stage === 'round' && <TapPad game={game} enabled={inRound} onMove={tap} slim={slim} pressed={pressed} picked={round?.phase === 'result' ? reveal?.you : null} />}
               {stage === 'round' && keyMoves < 3 && <p className="key-tip">{KEY_TIP[game]}</p>}
               {/* the buttons first: they always work; the camera's or the microphone's start below them */}

@@ -282,8 +282,9 @@ test('part 4: hands free with the camera: the toss call, bat or bowl, every ball
       again.waitFor({ timeout: 15000 }).then(() => 'over'),
     ]).catch(() => 'none');
     if (next !== 'show') continue;
+    const before = await moves(page);
     await showSign(page, [3, 7, 1, 9, 10, 2, 8, 6, 5][Math.floor(Math.random() * 9)]); // random: a cycle would be learned
-    await page.locator('.count.is-show').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
+    await expect.poll(() => moves(page), { timeout: 15000 }).toBe(before + 1);
   }
   await expect(again).toBeVisible({ timeout: 20000 });
   await expect(page.getByRole('button', { name: /Play again/ })).toContainText('thumbs up');
@@ -475,28 +476,35 @@ test('part 6: rhythm: "3, 2, 1, show" for the toss and the first two balls, then
       last = c;
     }, 15);
   });
+  // play until one match has the toss and at least three balls (a match can end after two balls)
   let runs = [];
-  for (let match = 0; match < 4 && runs.length < 4; match++) {
-    await page.evaluate(() => { window.__counts = []; });
+  let kinds = [];
+  for (let match = 0; match < 8 && runs.length < 4; match++) {
+    const from = await page.evaluate(() => { window.__counts = []; return (window.__trace || []).length; });
     await page.waitForTimeout(700);
     await page.keyboard.press('1'); // odd
     for (let i = 0; i < 12; i++) {
       if ((await turn(page)) === 'over') break;
       await setHands(page);
       await page.locator('.count.is-show').waitFor({ timeout: 10000 });
+      const before = await moves(page);
       await showSign(page, [7, 6, 8, 3, 9, 2, 1, 10][Math.floor(Math.random() * 8)]);
-      await page.locator('.count.is-show').waitFor({ state: 'detached', timeout: 10000 });
+      await expect.poll(() => moves(page), { timeout: 10000 }).toBe(before + 1); // read, shown 0.7 s, counted
     }
     const counts = await page.evaluate(() => window.__counts.map((x) => x.c));
     runs = [];
     let cur = [];
     for (const c of counts) { cur.push(c); if (c === 'Show!') { runs.push(cur); cur = []; } }
+    // the game's own record of its counts in this match: =n, n >= 2 is "ready, show"
+    kinds = await page.evaluate((f) => window.__trace.slice(f).filter((t) => t.startsWith('count:')).map((t) => Number(t.split('=')[1])), from);
     if (runs.length < 4) { await page.getByRole('button', { name: /Play again/ }).click(); await setHands(page); }
   }
   expect(runs[0]).toEqual(['3', '2', '1', 'Show!']); // the toss
   expect(runs[1]).toEqual(['3', '2', '1', 'Show!']); // ball 1
   expect(runs[2]).toEqual(['3', '2', '1', 'Show!']); // ball 2
-  for (const r of runs.slice(3)) expect(r).toEqual(['Ready', 'Show!']); // every later ball
+  expect(kinds.slice(0, 3)).toEqual([0, 0, 1]);
+  for (const n of kinds.slice(3)) expect(n).toBeGreaterThanOrEqual(2); // every later ball: short
+  expect(runs.slice(3).some((r) => r[0] === 'Ready')).toBe(true);
   // "ready, show": two beats, about 0.9 s
   const at = await page.evaluate(() => window.__counts);
   const iReady = at.findIndex((x) => x.c === 'Ready');
@@ -542,4 +550,49 @@ test('part 6: a result stays about 1.1 s, an out longer; any key or tap skips it
     await expect.poll(async () => (await gaps()).length > n || (await page.getByRole('button', { name: /Play again/ }).isVisible()), { timeout: 5000 }).toBe(true);
     if ((await gaps()).length > n) expect((await gaps()).at(-1)).toBeLessThan(700);
   }
+});
+
+test('part 7: a read sign shows big for 0.7 s with "Not my sign", the envelope still closed; Not my sign and Backspace play the ball again; two misses offer the buttons', async ({ page }) => {
+  const errors = watchErrors(page);
+  await fakeDevices(page);
+  await openCricket(page);
+  await mode(page, 'Show');
+  await startCam(page);
+  await page.waitForTimeout(600);
+  await page.keyboard.press('1'); // odd
+  const moved = () => page.evaluate(() => window.__trace.filter((t) => t.startsWith('move:')).length);
+  // the toss: 7 is read, shown big; the envelope is still sealed
+  await page.locator('.count.is-show').waitFor({ timeout: 10000 });
+  await showSign(page, 7);
+  await expect(page.locator('.cam-confirm')).toContainText('You: 7');
+  await expect(page.locator('.envelope')).toHaveClass(/is-sealed/);
+  expect(await moved()).toBe(0);
+  // "Not my sign": the same ball again, nothing counted
+  await page.getByRole('button', { name: /Not my sign/ }).click();
+  await expect(page.locator('.cam-confirm')).toHaveCount(0);
+  await expect(page.locator('.status')).toHaveText('Sorry. Show it again.');
+  expect(await moved()).toBe(0);
+  // again 7, and Backspace: the second miss in a row, so the buttons are offered
+  await setHands(page);
+  await page.locator('.count.is-show').waitFor({ timeout: 10000 });
+  await showSign(page, 7);
+  await expect(page.locator('.cam-confirm')).toBeVisible();
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('.cam-confirm')).toHaveCount(0);
+  expect(await moved()).toBe(0);
+  await expect(page.locator('.pad-invite')).toContainText('Tap your number here');
+  // now let it count: shown for about 0.7 s, then the result
+  await setHands(page);
+  await page.locator('.count.is-show').waitFor({ timeout: 10000 });
+  await page.evaluate(() => {
+    new MutationObserver(() => { if (!window.__confirmAt && document.querySelector('.cam-confirm')) window.__confirmAt = performance.now(); }).observe(document.body, { subtree: true, childList: true });
+  });
+  await showSign(page, 8);
+  await expect(page.locator('.status')).toHaveText(/You showed 8/, { timeout: 5000 });
+  expect(await moved()).toBe(1);
+  const shown = await page.evaluate(() => window.__traceAt[window.__trace.lastIndexOf('move:0')] - window.__confirmAt);
+  expect(shown).toBeGreaterThan(650);
+  expect(shown).toBeLessThan(900);
+  await expect(page.locator('.pad-invite')).toHaveCount(0); // a good reading: no more invite
+  errors.check();
 });

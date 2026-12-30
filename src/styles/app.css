@@ -765,3 +765,12 @@ html.is-hidden *, html.is-hidden *::before, html.is-hidden *::after { animation-
 @media (hover: none), (pointer: coarse) { .key-tip, .keys-btn { display: none; } }
 .pad-btn.is-pressed { border-color: var(--accent); background: var(--accent-soft); }
 @media (prefers-reduced-motion: no-preference) { .pad-btn.is-pressed { transform: scale(.92); } }
+
+/* a sign read by the camera, for 0.7 s before it counts, with "Not my sign" */
+.cam-confirm { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; background: var(--cam-scrim); color: var(--cam-ink); z-index: 3; }
+.cam-confirm-move { font: 700 clamp(28px, 6vw, 44px)/1 var(--body); }
+.cam-confirm-no { background: var(--surface); color: var(--heading); min-height: 44px; }
+.cam-confirm-no kbd { margin-left: 6px; }
+@media (max-width: 600px) { .cam-confirm { gap: 6px; } .cam-confirm-move { font-size: 26px; } }
+/* after two wrong or unsure readings in a row: the buttons, kindly */
+.pad-invite { padding: 8px 12px; border-radius: var(--r); background: var(--accent-soft); color: var(--accent-ink); font-size: 14px; font-weight: 600; }
