@@ -24,15 +24,15 @@ export function SealCheck({ game, seals }) {
       {results && <p className={`seals-sum ${all ? 'is-ok' : 'is-bad'}`} role="status"><Icon name={all ? 'check' : 'cross'} /> {all ? `All ${seals.length} seals fit their moves.` : 'A seal does not fit its move.'}</p>}
       <div className="seals-scroll">
         <table className="seals-table">
-          <thead><tr><th scope="col">Round</th><th scope="col">Its move</th><th scope="col">Random text</th><th scope="col">Code (SHA-256)</th><th scope="col">Fits</th></tr></thead>
+          <thead><tr><th scope="col">Round</th><th scope="col">Its move</th><th scope="col">Fits</th><th scope="col">Random text</th><th scope="col">Code (SHA-256)</th></tr></thead>
           <tbody>
             {seals.map((s, i) => (
               <tr key={i}>
                 <td>{s.kind === 'toss' ? 'Toss' : game === 'cricket' ? `Ball ${s.round}` : s.round + 1}</td>
                 <td>{cat.label(s.computer.opening.move)}</td>
+                <td>{results ? (results[i] ? <span className="fit is-ok"><Icon name="check" />Yes</span> : <span className="fit is-bad"><Icon name="cross" />No</span>) : '…'}</td>
                 <td><code className="hex">{s.computer.opening.nonce}</code></td>
                 <td><code className="hex">{s.computer.hash}</code></td>
-                <td>{results ? (results[i] ? <span className="fit is-ok"><Icon name="check" />Yes</span> : <span className="fit is-bad"><Icon name="cross" />No</span>) : '…'}</td>
               </tr>
             ))}
           </tbody>
