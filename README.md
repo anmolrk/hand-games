@@ -135,6 +135,11 @@ This version keeps the rules and fixes the chase: the target is the first score 
 
 The site is static. Cloudflare Workers serves `dist/` as set in [wrangler.jsonc](wrangler.jsonc): build command `npm run build`, deploy command `npx wrangler deploy`. No X-Frame-Options or frame-ancestors header is sent, so the portfolio's Lab can frame it. The build copies MediaPipe's wasm files from `node_modules` into `public/mediapipe/wasm/` ([scripts/copy-mediapipe.mjs](scripts/copy-mediapipe.mjs)) and checks that every file is under Cloudflare's 25 MiB limit.
 
+## Next
+
+- Voice: in Stone Paper Scissors, "scissor" is sometimes heard as "Caesar" and "paper" as "people". Accept these sound-alikes.
+- Full-screen game mode.
+
 ## Credits
 
 - [MediaPipe](https://github.com/google-ai-edge/mediapipe) tasks-vision 1.5.0 and the hand landmarker model, Apache 2.0: [public/mediapipe/LICENSE](public/mediapipe/LICENSE), [public/mediapipe/SOURCE.json](public/mediapipe/SOURCE.json).
